@@ -1,3 +1,4 @@
+import { ToggleField } from '../../../shared/ui/controls/toggle-field';
 import { Upload } from 'lucide-react';
 import { needsPdfPassword } from '../../../shared/api/pdf-password';
 import { cardArtwork, issuerLogos } from '../../cards/art/catalog';
@@ -43,16 +44,6 @@ export function AutomaticImportBatch({
         <h2>Selecione seus arquivos</h2>
         <p>Envie extratos de conta e faturas de cartão, um por vez ou juntos no mesmo lote.</p>
       </div>
-      <label>
-        <input
-          type="checkbox"
-          role="switch"
-          checked={batch.automatic}
-          disabled={batch.busy}
-          onChange={(event) => batch.changeAutomatic(event.target.checked)}
-        />
-        Importar automaticamente quando possível
-      </label>
       {protectedBatch && (
         <>
           <p>
@@ -117,6 +108,15 @@ export function AutomaticImportBatch({
             Parar acompanhamento
           </Button>
         )}
+      </div>
+      <div className="import-upload-preference">
+        <ToggleField
+          checked={batch.automatic}
+          disabled={batch.busy}
+          onChange={batch.changeAutomatic}
+        >
+          Importação automática
+        </ToggleField>
       </div>
       <p className="field-help">
         PDF com texto, CSV, XLSX, OFX ou ZIP · até 20 arquivos

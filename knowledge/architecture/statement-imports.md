@@ -416,3 +416,5 @@ Novas despesas de extrato chegam à prévia preenchidas com a categoria do espa�
 O envio em lote registra cada arquivo no PostgreSQL antes da leitura. O backend retoma trabalhos pendentes periodicamente quando está em execução. O Histórico acompanha o processamento e aponta para a prévia de extrato ou fatura. Se o destino exigir uma escolha, o usuário abre o original pelo Histórico para concluir a revisão.
 
 O modo automático é uma preferência do espaço, desligada por padrão. O servidor usa a preferência vigente no momento do envio e encaminha casos ambíguos para revisão. O original e as credenciais de leitura ficam criptografados durante o trabalho. A fila descarta o original após gerar a prévia e permite recuperar arquivos com falha ou sem destino por até 24 horas. A rotina de retomada também limpa os originais expirados.
+
+Na tela de envio, o controle Importação automática usa o componente de alternância compartilhado e fica abaixo de Selecionar arquivos. Ao abrir a tela, o controle recupera a última escolha salva no servidor para aquele espaço.

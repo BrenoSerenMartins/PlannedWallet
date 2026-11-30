@@ -181,3 +181,9 @@ body .imports-page .automatic-import-batch > .field-help {
   text-align: center;
   font-size: 12px;
 }
+
+.import-upload-preference {
+  width: min(100%, 20rem);
+  justify-self: center;
+  text-align: start;
+}

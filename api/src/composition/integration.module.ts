@@ -1,5 +1,6 @@
+import { ImportInvoices } from '../core/integration/import-invoices.js';
 import { GoalsModule, GoalsService } from '../modules/goals/index.js';
-import { CardsModule, CardsService } from '../modules/cards/index.js';
+import { CardsModule, CardsService, CardInvoiceImportsService } from '../modules/cards/index.js';
 import { WealthModule, WealthService } from '../modules/wealth/index.js';
 import { CounterpartiesModule, CounterpartiesService } from '../modules/counterparties/index.js';
 import { Global, Module } from '@nestjs/common';
@@ -33,6 +34,7 @@ import { CategoriesModule, CategoriesService } from '../modules/categories/index
 import { LedgerModule, LedgerService, IdempotencyService } from '../modules/ledger/index.js';
 import { PlanningModule, PlanningService, CommitmentsService } from '../modules/planning/index.js';
 const bindings = [
+  { provide: ImportInvoices, useExisting: CardInvoiceImportsService },
   { provide: PLANNING_READS, useExisting: PlanningService },
   { provide: COMMITMENT_READS, useExisting: CommitmentsService },
   { provide: GOALS_READS, useExisting: GoalsService },

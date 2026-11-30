@@ -1,24 +1,44 @@
+import { useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
-import { request } from '../../../shared/api/client';
+import { ApiError, request, uploadForm } from '../../../shared/api/client';
 import { getRequestWorkspace } from '../../../shared/api/workspace-selection';
 import {
-  createDestination,
-  findDestinations,
-  importInvoice,
-  importStatement,
   sourceForm,
   type AutomaticImportRow,
   type DetectedImport,
-  type ImportDestination,
 } from '../services/automatic-import-batch';
 
 export function useAutomaticImportBatch(onComplete: () => void) {
+  const selectedWorkspace = getRequestWorkspace();
+  const preference = useQuery({
+    queryKey: ['import-preferences', selectedWorkspace],
+    queryFn: () => request<{ automatic: boolean }>('/imports/preferences'),
+    enabled: !!selectedWorkspace,
+  });
+  const automatic = preference.data?.automatic ?? false;
+  const [savingPreference, setSavingPreference] = useState(false);
+  async function changeAutomatic(value: boolean) {
+    setSavingPreference(true);
+    try {
+      await request('/imports/preferences', {
+        method: 'PUT',
+        body: JSON.stringify({ automatic: value }),
+      });
+      await preference.refetch();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Não foi possível salvar a preferência.');
+    } finally {
+      setSavingPreference(false);
+    }
+  }
   const [rows, setRows] = useState<AutomaticImportRow[]>([]);
+  const [sending, setSending] = useState<{ name: string; percent: number } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const running = useRef(false);
   const mounted = useRef(true);
   const workspace = useRef<string | null>(null);
+  const failedFiles = useRef(new Map<string, File>());
   const password = useRef('');
   const cpfSecret = useRef('');
   const stopped = useRef(false);
@@ -59,6 +79,7 @@ export function useAutomaticImportBatch(onComplete: () => void) {
       status: 'queued',
     }));
     const seen = new Set<string>();
+    const submitted: { id: string; row: AutomaticImportRow }[] = [];
     setRows([...queue]);
     for (const row of queue) {
       try {
@@ -79,101 +100,72 @@ export function useAutomaticImportBatch(onComplete: () => void) {
           continue;
         }
         seen.add(fingerprint);
-        row.detected = await request<DetectedImport>('/imports/detect', {
-          method: 'POST',
-          body: sourceForm(row.file, secret, cpf),
-        });
-        active();
-        if (
-          !row.detected.institution ||
-          row.detected.summaryOnly ||
-          (row.detected.kind === 'card_invoice' && !row.detected.automaticMonth)
-        ) {
-          row.status = 'review';
-          row.message = 'Faltam banco, mês ou lançamentos confiáveis neste arquivo.';
-          continue;
-        }
-        const destinations = await findDestinations(row.detected);
-        active();
-        if (destinations.length > 1) {
-          row.status = 'review';
-          row.message =
-            'Há mais de um destino possível neste banco. Escolha pela importação individual.';
-          continue;
-        }
-        row.destination = destinations[0];
-        row.status = 'ready';
+        setSending({ name: row.file.name, percent: 0 });
+        const updateUpload = (percent: number) => {
+          if (mounted.current && getRequestWorkspace() === workspace.current) {
+            setSending({ name: row.file.name, percent });
+          }
+        };
+        const { id } = await uploadForm<{ id: string }>(
+          '/imports/jobs',
+          sourceForm(row.file, secret, cpf),
+          updateUpload,
+          () => updateUpload(100),
+        );
+        row.jobId = id;
+        submitted.push({ id, row });
       } catch (cause) {
+        if (cause instanceof ApiError && cause.importFailureId) {
+          failedFiles.current.set(cause.importFailureId, row.file);
+        }
         row.status = 'error';
         row.message =
           cause instanceof Error ? cause.message : 'Não foi possível analisar o arquivo.';
       } finally {
-        if (mounted.current && getRequestWorkspace() === workspace.current) setRows([...queue]);
-      }
-      if (stopped.current || !mounted.current || getRequestWorkspace() !== workspace.current) break;
-    }
-    running.current = false;
-    if (mounted.current) setBusy(false);
-  }
-  async function confirm() {
-    if (running.current) return;
-    const queue = [...rows];
-    const destinations = new Map<string, ImportDestination>();
-    running.current = true;
-    stopped.current = false;
-    setBusy(true);
-    const ordered = queue
-      .filter((row) => row.status === 'ready')
-      .sort((a, b) =>
-        `${a.detected?.kind === 'card_invoice' ? 0 : 1}:${a.detected?.automaticMonth ?? a.detected?.periodStart ?? ''}`.localeCompare(
-          `${b.detected?.kind === 'card_invoice' ? 0 : 1}:${b.detected?.automaticMonth ?? b.detected?.periodStart ?? ''}`,
-        ),
-      );
-    for (const row of ordered) {
-      try {
-        active();
-        row.status = 'importing';
-        setRows([...queue]);
-        const key = `${row.detected!.kind}:${row.detected!.institution}`;
-        let destination = row.destination ?? destinations.get(key);
-        if (!destination) {
-          const matches = await findDestinations(row.detected!);
-          active();
-          if (matches.length > 1)
-            throw new Error('O destino mudou. Revise o arquivo individualmente.');
-          destination = matches[0];
-          if (!destination) {
-            active();
-            destination = await createDestination(row.detected!, `batch:${row.id}`);
-            active();
-          }
+        if (mounted.current && getRequestWorkspace() === workspace.current) {
+          setSending(null);
+          setRows([...queue]);
         }
-        destinations.set(key, destination);
-        row.destination = destination;
-        const result =
-          row.detected!.kind === 'card_invoice'
-            ? await importInvoice(row, destination, password.current, active, cpfSecret.current)
-            : await importStatement(row, destination, `batch:${row.id}`, active, {
-                password: password.current,
-                cpf: cpfSecret.current,
-              });
-        Object.assign(row, result);
-      } catch (cause) {
-        row.status = 'error';
-        row.message =
-          cause instanceof Error ? cause.message : 'Não foi possível importar este arquivo.';
-      } finally {
-        if (mounted.current && getRequestWorkspace() === workspace.current) setRows([...queue]);
       }
       if (stopped.current || !mounted.current || getRequestWorkspace() !== workspace.current) break;
     }
-    if (
-      !queue.some(
-        (row) => row.status === 'review' || row.status === 'error' || row.status === 'ready',
-      )
+    while (
+      submitted.length &&
+      mounted.current &&
+      !stopped.current &&
+      getRequestWorkspace() === workspace.current
     ) {
-      password.current = '';
-      cpfSecret.current = '';
+      const pending = submitted.splice(0);
+      for (const { id, row } of pending) {
+        try {
+          active();
+          const job = await request<{
+            status: string;
+            detected?: DetectedImport;
+            reason?: string;
+            reviewUrl?: string;
+          }>(`/imports/jobs/${id}`);
+          active();
+          if (job.status === 'failed') {
+            failedFiles.current.set(id, row.file);
+            row.status = 'error';
+            row.message = job.reason ?? 'Não foi possível processar o arquivo.';
+          } else if (job.status === 'review' || job.status === 'completed') {
+            row.detected = job.detected;
+            row.reviewUrl = job.reviewUrl;
+            row.status = job.status === 'completed' ? 'imported' : 'review';
+            if (!job.reviewUrl) row.message = 'Escolha o destino e confira o arquivo.';
+          } else {
+            row.status = job.status === 'queued' ? 'queued' : 'analyzing';
+            submitted.push({ id, row });
+          }
+        } catch (cause) {
+          row.status = 'error';
+          row.message = cause instanceof Error ? cause.message : 'Consulte o status no Histórico.';
+        }
+      }
+      if (mounted.current && getRequestWorkspace() === workspace.current) setRows([...queue]);
+      if (submitted.length) await new Promise((resolve) => setTimeout(resolve, 1500));
     }
     running.current = false;
     if (mounted.current) {
@@ -183,11 +175,14 @@ export function useAutomaticImportBatch(onComplete: () => void) {
   }
   return {
     rows,
-    busy,
+    sending,
+    busy: busy || savingPreference,
     error,
     analyze,
-    confirm,
+    automatic,
+    changeAutomatic,
     stop,
+    failedFile: (id: string) => failedFiles.current.get(id),
     reviewCredentials: () => ({ password: password.current, cpf: cpfSecret.current }),
   };
 }

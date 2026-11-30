@@ -12,7 +12,7 @@ import { CardInvoiceImportsService } from './services/card-invoice-imports.servi
     CardInvoiceImportsRepository,
     CardInvoiceImportsService,
   ],
-  exports: [CardsService],
+  exports: [CardsService, CardInvoiceImportsService],
 })
 export class CardsModule {}
-export { CardsService };
+export { CardsService, CardInvoiceImportsService };

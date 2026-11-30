@@ -4,6 +4,7 @@ export class ApiError extends Error {
   constructor(
     message: string,
     readonly status: number,
+    readonly importFailureId?: string,
   ) {
     super(message);
   }
@@ -39,3 +40,39 @@ export async function requestBlob(path: string): Promise<Blob> {
   return (await fetchResponse(path)).blob();
 }
 export const jsonBody = (data: unknown) => JSON.stringify(data);
+
+export async function uploadForm<T>(
+  path: string,
+  body: FormData,
+  onProgress: (percent: number) => void,
+  onSent: () => void,
+): Promise<T> {
+  const workspaceId = getRequestWorkspace();
+  const { data } = await authClient.auth.getSession();
+  return new Promise<T>((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', '/v1' + path);
+    xhr.responseType = 'json';
+    if (data.session) xhr.setRequestHeader('Authorization', `Bearer ${data.session.access_token}`);
+    if (workspaceId) xhr.setRequestHeader('X-Workspace-Id', workspaceId);
+    xhr.upload.onprogress = (event) => {
+      if (event.lengthComputable) onProgress(Math.floor((100 * event.loaded) / event.total));
+    };
+    xhr.upload.onload = onSent;
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300 && xhr.response !== null) {
+        resolve(xhr.response as T);
+      } else {
+        reject(
+          new ApiError(
+            xhr.response?.title ?? 'Não foi possível enviar o arquivo.',
+            xhr.status,
+            xhr.getResponseHeader('X-Import-Failure-Id') ?? undefined,
+          ),
+        );
+      }
+    };
+    xhr.onerror = () => reject(new ApiError('A conexão caiu durante o envio.', 0));
+    xhr.send(body);
+  });
+}

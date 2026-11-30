@@ -23,6 +23,31 @@
   flex-wrap: wrap;
 }
 
+@media (min-width: 1024px) {
+  body .imports-page .automatic-import-batch {
+    justify-items: center;
+    text-align: center;
+  }
+
+  body .imports-page .automatic-import-batch .import-upload-heading {
+    display: grid;
+    justify-items: center;
+    gap: 12px;
+  }
+
+  body .imports-page .automatic-import-batch .import-upload-heading p {
+    margin-inline: auto;
+  }
+
+  body .imports-page .automatic-import-batch > .inline-actions {
+    justify-content: center;
+  }
+
+  body .imports-page .automatic-import-batch > .field-help {
+    text-align: center;
+  }
+}
+
 .upload-panel[tabindex='-1'] {
   scroll-margin-top: 5rem;
 }

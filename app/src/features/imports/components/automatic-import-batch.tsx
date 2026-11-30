@@ -15,8 +15,8 @@ const states = {
   ready: 'Pronto',
   duplicate: 'Repetido',
   importing: 'Importando…',
-  imported: 'Importado',
-  review: 'Revisão necessária',
+  imported: 'Concluído',
+  review: 'Aguardando revisão',
   error: 'Não importado',
 };
 export function AutomaticImportBatch({
@@ -31,7 +31,9 @@ export function AutomaticImportBatch({
   const [password, setPassword] = useState('');
   const [cpf, setCpf] = useState('');
   const protectedBatch = batch.rows.some((row) => needsPdfPassword(row.message));
-  const ready = batch.rows.filter((row) => row.status === 'ready').length;
+  const processed = batch.rows.filter(
+    (row) => !['queued', 'analyzing', 'ready', 'importing'].includes(row.status),
+  ).length;
   return (
     <section className="panel automatic-import-batch" aria-label="Importação automática em lote">
       <div className="import-upload-heading">
@@ -41,6 +43,16 @@ export function AutomaticImportBatch({
         <h2>Selecione seus arquivos</h2>
         <p>Envie extratos de conta e faturas de cartão, um por vez ou juntos no mesmo lote.</p>
       </div>
+      <label>
+        <input
+          type="checkbox"
+          role="switch"
+          checked={batch.automatic}
+          disabled={batch.busy}
+          onChange={(event) => batch.changeAutomatic(event.target.checked)}
+        />
+        Importar automaticamente quando possível
+      </label>
       {protectedBatch && (
         <>
           <p>
@@ -100,14 +112,9 @@ export function AutomaticImportBatch({
             Tentar novamente com a senha
           </Button>
         )}
-        {ready > 0 && (
-          <Button disabled={batch.busy} onClick={() => void batch.confirm()}>
-            Importar {ready} arquivo(s) identificado(s)
-          </Button>
-        )}
         {batch.busy && (
           <Button className="secondary" onClick={batch.stop}>
-            Pausar lote
+            Parar acompanhamento
           </Button>
         )}
       </div>
@@ -116,6 +123,23 @@ export function AutomaticImportBatch({
         <br />
         10 MB por arquivo · 100 MB por lote
       </p>
+      {batch.sending && (
+        <div role="status">
+          <p>
+            {batch.sending.percent === 100
+              ? `Envio concluído. Aguardando processamento de ${batch.sending.name}.`
+              : `Enviando ${batch.sending.name} · ${batch.sending.percent}%`}
+          </p>
+          <progress aria-label="Envio do arquivo" value={batch.sending.percent} max={100} />
+        </div>
+      )}
+      {batch.rows.length > 0 && (
+        <progress
+          aria-label="Processamento dos arquivos"
+          value={processed}
+          max={batch.rows.length}
+        />
+      )}
       {batch.error && <p role="alert">{batch.error}</p>}
       <ul className="automatic-import-rows" aria-live="polite">
         {batch.rows.map((row) => (
@@ -167,22 +191,20 @@ export function AutomaticImportBatch({
               </p>
             )}
             {row.message && <p>{row.message}</p>}
-            {row.reviewUrl &&
-              (row.detected?.kind !== 'card_invoice' || row.status === 'imported') && (
-                <Link to={row.reviewUrl}>
-                  {row.status === 'imported' ? 'Ver importação' : 'Revisar este arquivo'}
-                </Link>
-              )}
-            {(row.status === 'review' || row.status === 'error') &&
-              (!row.reviewUrl || row.detected?.kind === 'card_invoice') && (
-                <Button
-                  className="secondary compact"
-                  disabled={batch.busy}
-                  onClick={() => onReview(row)}
-                >
-                  Revisar individualmente
-                </Button>
-              )}
+            {row.reviewUrl && (
+              <Link to={row.reviewUrl}>
+                {row.status === 'imported' ? 'Ver importação' : 'Revisar este arquivo'}
+              </Link>
+            )}
+            {(row.status === 'review' || row.status === 'error') && !row.reviewUrl && (
+              <Button
+                className="secondary compact"
+                disabled={batch.busy}
+                onClick={() => onReview(row)}
+              >
+                Revisar individualmente
+              </Button>
+            )}
           </li>
         ))}
       </ul>

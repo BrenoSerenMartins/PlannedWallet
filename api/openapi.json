@@ -2675,6 +2675,155 @@
         "tags": ["Imports"]
       }
     },
+    "/v1/imports/preferences": {
+      "get": {
+        "operationId": "ImportsController_preferences",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": ["Imports"]
+      },
+      "put": {
+        "operationId": "ImportsController_updatePreferences",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": ["Imports"]
+      }
+    },
+    "/v1/imports/jobs": {
+      "get": {
+        "operationId": "ImportsController_jobs",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": ["Imports"]
+      },
+      "post": {
+        "operationId": "ImportsController_enqueue",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": ["Imports"]
+      }
+    },
+    "/v1/imports/jobs/{id}": {
+      "get": {
+        "operationId": "ImportsController_job",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": ["Imports"]
+      }
+    },
+    "/v1/imports/jobs/{id}/review-source": {
+      "get": {
+        "operationId": "ImportsController_reviewSource",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": ["Imports"]
+      }
+    },
+    "/v1/imports/jobs/{id}/review-link": {
+      "post": {
+        "operationId": "ImportsController_linkReview",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": ["Imports"]
+      }
+    },
+    "/v1/imports/jobs/{id}/retry": {
+      "post": {
+        "operationId": "ImportsController_retryJob",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": ["Imports"]
+      }
+    },
+    "/v1/imports/failures": {
+      "get": {
+        "operationId": "ImportsController_failures",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": ["Imports"]
+      }
+    },
     "/v1/imports/{id}": {
       "get": {
         "operationId": "ImportsController_get",

@@ -1,3 +1,4 @@
+import { ImportQueueService } from './services/import-queue.service.js';
 import { ImportReconciliationService } from './services/import-reconciliation.service.js';
 import { ImportReconciliationRepository } from './repositories/import-reconciliation.repository.js';
 import { SettlementEvidenceRepository } from './repositories/settlement-evidence.repository.js';
@@ -10,6 +11,7 @@ import { ImportsService } from './services/imports.service.js';
 @Module({
   controllers: [ImportsController],
   providers: [
+    ImportQueueService,
     ImportReconciliationService,
     ImportReconciliationRepository,
     ImportsRepository,

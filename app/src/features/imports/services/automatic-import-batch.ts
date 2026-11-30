@@ -34,6 +34,7 @@ export interface ImportDestination {
   name: string;
 }
 export interface AutomaticImportRow {
+  jobId?: string;
   id: string;
   file: File;
   status:
@@ -115,6 +116,7 @@ export async function importInvoice(
   password: string,
   active: () => void,
   cpf = '',
+  automatic = true,
 ) {
   const month = row.detected!.automaticMonth!;
   active();
@@ -139,6 +141,7 @@ export async function importInvoice(
       message: 'Arquivo já confirmado; nenhuma duplicação.',
     };
   if (
+    !automatic ||
     preview.status !== 'review' ||
     preview.parsed.summaryOnly ||
     preview.reconciliation.some((item) => item.confidence === 'ambiguous')
@@ -205,6 +208,7 @@ export async function importStatement(
   key: string,
   active: () => void,
   credentials: { password?: string; cpf?: string } = {},
+  automatic = true,
 ) {
   active();
   const form = sourceForm(row.file, credentials.password, credentials.cpf);
@@ -246,6 +250,12 @@ export async function importStatement(
       reviewUrl,
       message:
         'Revise o vínculo dos pagamentos de cartão para evitar contar a mesma despesa duas vezes.',
+    };
+  if (!automatic || preview.items.some((item) => item.duplicateCandidate))
+    return {
+      status: 'review' as const,
+      reviewUrl,
+      message: 'Confira os movimentos antes de confirmar.',
     };
   await request(`/imports/${preview.id}/confirmations`, {
     method: 'POST',

@@ -410,3 +410,9 @@ A local encrypted ZIP/OFX was verified with 109 movements. The provided encrypte
 Em Categorias, a bandeira de uma categoria de despesa permite definir o padrão do espaço inteiro. A troca mostra a categoria atual e a nova, e a API rejeita uma troca baseada num padrão desatualizado. O banco permite um padrão ativo por espaço e limpa a indicação ao arquivar a categoria.
 
 Novas despesas de extrato chegam à prévia preenchidas com a categoria do espaço, quando configurada. Esse padrão prevalece sobre a sugestão automática e o padrão da conta. A revisão ainda permite trocar ou limpar a categoria de cada item. Receitas, transferências, devoluções vinculadas, pagamentos de fatura e conciliações de movimentos existentes mantêm seus fluxos.
+
+### Fila de importação
+
+O envio em lote registra cada arquivo no PostgreSQL antes da leitura. O backend retoma trabalhos pendentes periodicamente quando está em execução. O Histórico acompanha o processamento e aponta para a prévia de extrato ou fatura. Se o destino exigir uma escolha, o usuário abre o original pelo Histórico para concluir a revisão.
+
+O modo automático é uma preferência do espaço, desligada por padrão. O servidor usa a preferência vigente no momento do envio e encaminha casos ambíguos para revisão. O original e as credenciais de leitura ficam criptografados durante o trabalho. A fila descarta o original após gerar a prévia e permite recuperar arquivos com falha ou sem destino por até 24 horas. A rotina de retomada também limpa os originais expirados.

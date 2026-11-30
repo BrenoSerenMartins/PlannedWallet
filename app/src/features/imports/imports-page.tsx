@@ -27,7 +27,7 @@ import { ImportReview } from './components/import-review';
 import { useEffect, useRef, useState } from 'react';
 import { useStatementUploads } from './hooks/use-statement-uploads';
 import { UploadResults } from './components/upload-results';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, ArrowRight, ChevronRight, FileText, Upload } from 'lucide-react';
 import { useAuth } from '../auth/auth-provider';
@@ -41,6 +41,8 @@ const monthLabel = (month: string) =>
   );
 export function ImportsPage() {
   const { importId } = useParams();
+  const [searchParams] = useSearchParams();
+  const queuedInvoice = searchParams.get('fatura');
   const { session } = useAuth();
   const navigate = useNavigate();
   const client = useQueryClient();
@@ -49,6 +51,7 @@ export function ImportsPage() {
   const automaticSelection = useRef(false);
   const batchPassword = useRef('');
   const batchCpf = useRef('');
+  const pendingReviewJob = useRef<string | null>(null);
   const individualReview = useRef<HTMLElement>(null);
   const automaticBatch = useAutomaticImportBatch(() => {
     void client.invalidateQueries();
@@ -125,9 +128,54 @@ export function ImportsPage() {
     individualReview.current?.scrollIntoView({ block: 'start', behavior: 'instant' });
     individualReview.current?.focus({ preventScroll: true });
   }, [reviewRequest]);
+  async function linkPendingReview(kind: 'statement' | 'invoice', resourceId: string) {
+    const id = pendingReviewJob.current;
+    if (!id) return;
+    try {
+      await request(`/imports/jobs/${id}/review-link`, {
+        method: 'POST',
+        body: jsonBody({ kind, resourceId }),
+      });
+      pendingReviewJob.current = null;
+      void client.invalidateQueries({ queryKey: [session?.user.id, 'import-jobs'] });
+    } catch (cause) {
+      notices.error(
+        cause instanceof Error ? cause.message : 'Não foi possível atualizar o histórico.',
+      );
+    }
+  }
+  useEffect(() => {
+    if (!queuedInvoice || !/^[a-f0-9-]{36}$/i.test(queuedInvoice)) return;
+    let current = true;
+    setView('upload');
+    setDetectError('');
+    setDetecting(true);
+    void request<NonNullable<typeof cardPreview>>(`/cards/invoices/${queuedInvoice}`)
+      .then((preview) => {
+        if (!current) return;
+        setReplaceConfirmed(false);
+        setCardPreview(preview);
+        setReviewRequest((count) => count + 1);
+      })
+      .catch((cause) => {
+        if (current)
+          setDetectError(
+            cause instanceof Error ? cause.message : 'Não foi possível abrir a fatura.',
+          );
+      })
+      .finally(() => {
+        if (current) setDetecting(false);
+      });
+    return () => {
+      current = false;
+    };
+  }, [queuedInvoice]);
   const uploads = useStatementUploads((rows) => {
     void client.invalidateQueries({ queryKey: [session?.user.id, 'imports'] });
-    if (rows.length === 1 && rows[0].result) navigate('/imports/' + rows[0].result.id);
+    if (rows.length === 1 && rows[0].result) {
+      const id = rows[0].result.id;
+      void linkPendingReview('statement', id).then(() => navigate('/imports/' + id));
+    }
   });
   const busy = uploads.busy || saving || automaticBatch.busy;
   const accounts = useQuery({
@@ -160,6 +208,31 @@ export function ImportsPage() {
     queryKey: [session?.user.id, 'imports'],
     queryFn: () =>
       request<{ id: string; fileName: string; status: string; createdAt: string }[]>('/imports'),
+  });
+  const jobs = useQuery({
+    queryKey: [session?.user.id, 'import-jobs'],
+    queryFn: () =>
+      request<
+        {
+          id: string;
+          fileName: string;
+          reason: string | null;
+          reviewUrl?: string;
+          canRetry?: boolean;
+          status: string;
+          createdAt: string;
+        }[]
+      >('/imports/jobs'),
+    enabled: view === 'history' && !importId,
+    refetchInterval: view === 'history' ? 3000 : false,
+  });
+  const failures = useQuery({
+    queryKey: [session?.user.id, 'import-failures'],
+    queryFn: () =>
+      request<{ id: string; fileName: string; reason: string; createdAt: string }[]>(
+        '/imports/failures',
+      ),
+    enabled: view === 'history' && !importId,
   });
   const batch = useQuery({
     queryKey: [session?.user.id, 'import', importId],
@@ -228,6 +301,7 @@ export function ImportsPage() {
     }
   };
   const reviewIndividually = (row: AutomaticImportRow) => {
+    pendingReviewJob.current = row.jobId ?? null;
     setView('upload');
     const credentials = automaticBatch.reviewCredentials();
     setPdfPassword(credentials.password);
@@ -306,12 +380,15 @@ export function ImportsPage() {
         if (pdfPassword) form.set('password', pdfPassword);
         if (pdfCpf) form.set('cpf', pdfCpf);
         form.set('file', selectedFile);
-        setCardPreview(
-          await request<NonNullable<typeof cardPreview>>(`/cards/${cardId}/invoices/import`, {
+        const preview = await request<NonNullable<typeof cardPreview>>(
+          `/cards/${cardId}/invoices/import`,
+          {
             method: 'POST',
             body: form,
-          }),
+          },
         );
+        setCardPreview(preview);
+        await linkPendingReview('invoice', preview.id);
         setPdfPassword('');
       } else {
         let accountId = destination;
@@ -434,7 +511,7 @@ export function ImportsPage() {
             />
             <div className="import-grid">
               <section
-                hidden={!selectedFile}
+                hidden={!selectedFile && !queuedInvoice}
                 ref={individualReview}
                 tabIndex={-1}
                 aria-label="Revisão individual de importação"
@@ -509,6 +586,7 @@ export function ImportsPage() {
                         const files = Array.from(e.target.files ?? []);
                         e.target.value = '';
                         if (!files.length) return;
+                        pendingReviewJob.current = null;
                         if (automaticSelection.current || files.length > 1) {
                           const password = automaticSelection.current ? batchPassword.current : '';
                           const cpf = automaticSelection.current ? batchCpf.current : '';
@@ -924,45 +1002,13 @@ export function ImportsPage() {
                   </>
                 )}
               </section>
-              <details className="panel import-guide">
-                <summary>Como funciona a importação</summary>
-                <div className="import-guide-content">
-                  <span className="eyebrow">VOCÊ NO CONTROLE</span>
-                  <h2>Enviar. Revisar. Confirmar.</h2>
-                  {[
-                    {
-                      n: '01',
-                      title: 'Envie extratos e faturas',
-                      text: 'Selecione um ou vários arquivos PDF, CSV ou XLSX. Identificamos o banco, o período e o destino.',
-                    },
-                    {
-                      n: '02',
-                      title: 'Confira os movimentos',
-                      text: 'Revise receitas, despesas e transferências. Possíveis duplicidades ficam sinalizadas.',
-                    },
-                    {
-                      n: '03',
-                      title: 'Confirme quando estiver pronto',
-                      text: 'Os lançamentos só entram no seu saldo depois da sua confirmação.',
-                    },
-                  ].map((step) => (
-                    <div className="guide-step" key={step.n}>
-                      <span>{step.n}</span>
-                      <div>
-                        <h3>{step.title}</h3>
-                        <p>{step.text}</p>
-                      </div>
-                    </div>
-                  ))}
-                  <div className="guide-note">
-                    <CheckCircle2 size={18} />
-                    <p>
-                      O arquivo original não fica armazenado. Mantemos os movimentos que você
-                      confirmar e a referência da importação.
-                    </p>
-                  </div>
-                </div>
-              </details>
+              <div className="panel import-guide" role="note">
+                <CheckCircle2 size={18} aria-hidden="true" />
+                <p>
+                  O original fica criptografado durante o processamento e pode ser recuperado por
+                  até 24 horas se houver pendência.
+                </p>
+              </div>
             </div>
             <UploadResults
               rows={uploads.rows}
@@ -972,6 +1018,114 @@ export function ImportsPage() {
             />
           </div>
           <section hidden={view !== 'history'} className="panel history-panel">
+            {[
+              ...(jobs.data ?? []),
+              ...(failures.data ?? []).map((failure) => ({
+                ...failure,
+                status: 'failed',
+                reviewUrl: undefined,
+                canRetry: false,
+              })),
+            ]
+              .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+              .map((failure) => (
+                <div className="import-history-row" key={failure.id}>
+                  <FileText size={20} aria-hidden="true" />
+                  <div>
+                    <strong>{failure.fileName}</strong>
+                    <span>{new Date(failure.createdAt).toLocaleDateString('pt-BR')}</span>
+                    <span>{failure.reason}</span>
+                  </div>
+                  <span className="badge">
+                    {failure.status === 'queued'
+                      ? 'Na fila'
+                      : failure.status === 'processing'
+                        ? 'Processando'
+                        : failure.status === 'completed'
+                          ? 'Concluído'
+                          : failure.status === 'review'
+                            ? 'Aguardando revisão'
+                            : 'Falha'}
+                  </span>
+                  {failure.reviewUrl && <Link to={failure.reviewUrl}>Abrir</Link>}
+                  {failure.status === 'review' && !failure.reviewUrl && failure.canRetry && (
+                    <Button
+                      className="secondary"
+                      disabled={busy || detecting}
+                      onClick={async () => {
+                        try {
+                          const source = await request<{ fileName: string; bytes: string }>(
+                            `/imports/jobs/${failure.id}/review-source`,
+                          );
+                          const bytes = Uint8Array.from(atob(source.bytes), (char) =>
+                            char.charCodeAt(0),
+                          );
+                          setView('upload');
+                          pendingReviewJob.current = failure.id;
+                          await chooseStatement(new File([bytes], source.fileName));
+                          setReviewRequest((count) => count + 1);
+                        } catch (cause) {
+                          notices.error(
+                            cause instanceof Error
+                              ? cause.message
+                              : 'Não foi possível abrir o arquivo.',
+                          );
+                        }
+                      }}
+                    >
+                      Escolher destino
+                    </Button>
+                  )}
+                  {(failure.status === 'failed' ||
+                    (failure.status === 'review' && !failure.reviewUrl && !failure.canRetry)) && (
+                    <div className="inline-actions">
+                      {(failure.canRetry || automaticBatch.failedFile(failure.id)) && (
+                        <Button
+                          className="secondary"
+                          disabled={busy || detecting}
+                          onClick={async () => {
+                            if (failure.canRetry) {
+                              try {
+                                await request(`/imports/jobs/${failure.id}/retry`, {
+                                  method: 'POST',
+                                });
+                                await jobs.refetch();
+                              } catch (cause) {
+                                setDetectError(
+                                  cause instanceof Error
+                                    ? cause.message
+                                    : 'Não foi possível reprocessar.',
+                                );
+                                setView('upload');
+                              }
+                              return;
+                            }
+                            const file = automaticBatch.failedFile(failure.id);
+                            if (!file) return;
+                            setView('upload');
+                            void automaticBatch.analyze([file], '');
+                          }}
+                        >
+                          Reprocessar mesmo arquivo
+                        </Button>
+                      )}
+                      <Button
+                        className="secondary"
+                        disabled={busy || detecting}
+                        onClick={() => {
+                          automaticSelection.current = true;
+                          batchPassword.current = '';
+                          batchCpf.current = '';
+                          setView('upload');
+                          input.current?.click();
+                        }}
+                      >
+                        Enviar outro arquivo
+                      </Button>
+                    </div>
+                  )}
+                </div>
+              ))}
             <div className="section-heading">
               <div>
                 <h2>Suas importações</h2>
@@ -992,12 +1146,12 @@ export function ImportsPage() {
                   </div>
                   <span className={`badge ${item.status === 'confirmed' ? 'success' : ''}`}>
                     {item.status === 'confirmed'
-                      ? 'Confirmado'
+                      ? 'Concluído'
                       : item.status === 'history'
                         ? 'Só consulta'
                         : item.status === 'reversed'
                           ? 'Desfeito'
-                          : 'Em revisão'}
+                          : 'Aguardando revisão'}
                   </span>
                   <ChevronRight size={16} />
                 </Link>

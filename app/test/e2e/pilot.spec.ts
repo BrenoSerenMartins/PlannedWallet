@@ -583,9 +583,12 @@ test('batch uploads run sequentially, keep successful files after errors and lin
   page,
 }) => {
   await signedIn(page);
-  await automaticStatementFixture(page);
+
   await page.setViewportSize({ width: 390, height: 1000 });
   const id = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+  await page.route(`**/v1/imports/jobs/${id}`, (route) =>
+    route.fulfill({ json: { status: 'completed', reviewUrl: `/imports/${id}` } }),
+  );
   let count = 0,
     active = 0,
     maximum = 0;
@@ -593,13 +596,12 @@ test('batch uploads run sequentially, keep successful files after errors and lin
   const first = new Promise<void>((resolve) => {
     releaseFirst = resolve;
   });
-  await page.route('**/v1/imports', async (route) => {
+  await page.route('**/v1/imports/jobs', async (route) => {
     if (route.request().method() !== 'POST') return route.fulfill({ json: [] });
     count++;
     active++;
     maximum = Math.max(maximum, active);
     expect(route.request().headers()['x-workspace-id']).toBe(workspace.id);
-    expect(route.request().postData()).toContain(account.id);
     if (count === 1) await first;
     active--;
     if (count === 2)
@@ -614,7 +616,6 @@ test('batch uploads run sequentially, keep successful files after errors and lin
       buffer: Buffer.from(name),
     })),
   );
-  await page.getByRole('button', { name: /Importar 3 arquivo/ }).click();
   await expect.poll(() => count).toBe(1);
   await expect(page.getByRole('button', { name: 'Selecionar arquivos' })).toBeDisabled();
   releaseFirst();
@@ -622,7 +623,7 @@ test('batch uploads run sequentially, keep successful files after errors and lin
   await expect(
     results.getByText('Relatório de teste não suportado.', { exact: true }),
   ).toBeVisible();
-  await expect(results.getByText('Extrato já confirmado; nenhuma duplicação.')).toHaveCount(2);
+  await expect(results.getByText('Concluído', { exact: true })).toHaveCount(2);
   await expect(results.getByRole('link', { name: 'Ver importação', exact: true })).toHaveCount(2);
   expect(count).toBe(3);
   expect(maximum).toBe(1);
@@ -634,13 +635,13 @@ test('stopping the queue finishes only the active file and skips the remaining f
   page,
 }) => {
   await signedIn(page);
-  await automaticStatementFixture(page);
+
   let count = 0;
   let release!: () => void;
   const pending = new Promise<void>((resolve) => {
     release = resolve;
   });
-  await page.route('**/v1/imports', async (route) => {
+  await page.route('**/v1/imports/jobs', async (route) => {
     if (route.request().method() !== 'POST') return route.fulfill({ json: [] });
     count++;
     await pending;
@@ -657,23 +658,22 @@ test('stopping the queue finishes only the active file and skips the remaining f
       buffer: Buffer.from(name),
     })),
   );
-  await page.getByRole('button', { name: /Importar 2 arquivo/ }).click();
   await expect.poll(() => count).toBe(1);
-  await page.getByRole('button', { name: 'Pausar lote', exact: true }).click();
+  await page.getByRole('button', { name: 'Parar acompanhamento', exact: true }).click();
   release();
-  await expect(page.getByRole('button', { name: /Importar 1 arquivo/ })).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'Selecionar arquivos' })).toBeEnabled();
   expect(count).toBe(1);
 });
 
 test('leaving the upload screen stops subsequent submissions', async ({ page }) => {
   await signedIn(page);
-  await automaticStatementFixture(page);
+
   let requests = 0;
   let release!: () => void;
   const pending = new Promise<void>((resolve) => {
     release = resolve;
   });
-  await page.route('**/v1/imports', async (route) => {
+  await page.route('**/v1/imports/jobs', async (route) => {
     if (route.request().method() !== 'POST') return route.fulfill({ json: [] });
     requests++;
     await pending;
@@ -689,7 +689,6 @@ test('leaving the upload screen stops subsequent submissions', async ({ page }) 
       buffer: Buffer.from(name),
     })),
   );
-  await page.getByRole('button', { name: /Importar 2 arquivo/ }).click();
   await expect.poll(() => requests).toBe(1);
   let settings = page.getByRole('link', { name: 'Ajustes', exact: true });
   if ((page.viewportSize()?.width ?? 0) < 1024) {
@@ -701,7 +700,8 @@ test('leaving the upload screen stops subsequent submissions', async ({ page }) 
   await settings.click();
   await expect(page.getByRole('heading', { name: 'Ajustes', exact: true })).toBeVisible();
   const response = page.waitForResponse(
-    (response) => response.url().endsWith('/v1/imports') && response.request().method() === 'POST',
+    (response) =>
+      response.url().endsWith('/v1/imports/jobs') && response.request().method() === 'POST',
   );
   release();
   await (await response).finished();
@@ -5337,87 +5337,22 @@ for (const width of [390, 1440])
     const c6 = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
       inter = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
       bb = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
-    const confirmed: string[] = [];
-    await page.route('**/v1/accounts', (route) =>
-      route.fulfill({ json: [{ ...account, id: bb, name: 'BB', institution: 'banco_do_brasil' }] }),
-    );
-    await page.route('**/v1/cards/invoice-destinations?*', (route) =>
-      route.fulfill({
-        json:
-          new URL(route.request().url()).searchParams.get('institution') === 'c6'
-            ? [{ id: c6, name: 'C6 Bank' }]
-            : [{ id: inter, name: 'Inter' }],
-      }),
-    );
-    await page.route('**/v1/imports/detect', (route) => {
+    await page.route('**/v1/imports/jobs', (route) => {
       const body = route.request().postData() ?? '';
       if (body.includes('invalid.pdf'))
         return route.fulfill({ status: 422, json: { title: 'PDF inválido' } });
-      if (body.includes('account.csv'))
-        return route.fulfill({
-          json: {
-            kind: 'account_statement',
-            institution: 'banco_do_brasil',
-            itemCount: 1,
-            sourceFormat: 'csv',
-            months: ['2026-10'],
-            periodStart: '2026-10-01',
-            periodEnd: '2026-10-31',
-          },
-        });
-      const c6File = body.includes('Fatura_2026-11-05.csv');
-      return route.fulfill({
-        json: {
-          kind: 'card_invoice',
-          institution: c6File ? 'c6' : 'inter',
-          itemCount: 1,
-          sourceFormat: c6File ? 'csv' : 'pdf',
-          automaticMonth: c6File ? '2026-11' : '2026-10',
-          dueDate: c6File ? '2026-11-05' : '2026-10-10',
-          monthSource: c6File ? 'filename' : 'document',
-          summaryOnly: false,
-        },
-      });
+      const id = body.includes('account.csv') ? bb : body.includes('inter-oct.pdf') ? inter : c6;
+      return route.fulfill({ status: 201, json: { id } });
     });
-    for (const [id, month] of [
-      [c6, '2026-11'],
-      [inter, '2026-10'],
+    for (const [id, reviewUrl] of [
+      [bb, `/imports/${bb}`],
+      [c6, `/cards?card=${c6}&month=2026-11`],
+      [inter, `/cards?card=${inter}&month=2026-10`],
     ]) {
-      await page.route(`**/v1/cards/${id}/invoices/import`, (route) => {
-        expect(route.request().postData()).toContain(month);
-        return route.fulfill({
-          json: {
-            id,
-            version: 1,
-            status: 'review',
-            billMonth: month,
-            parsed: { summaryOnly: false },
-            reconciliation: [],
-          },
-        });
-      });
-      await page.route(`**/v1/cards/invoices/${id}/confirm`, (route) => {
-        confirmed.push(month);
-        return route.fulfill({ json: { status: 'confirmed' } });
-      });
+      await page.route(`**/v1/imports/jobs/${id}`, (route) =>
+        route.fulfill({ json: { status: 'completed', reviewUrl } }),
+      );
     }
-    await page.route('**/v1/imports', (route) =>
-      route.fulfill({
-        json:
-          route.request().method() === 'POST'
-            ? {
-                id: bb,
-                status: 'draft',
-                version: 1,
-                items: [{ selected: true, description: 'Pix recebido', cardId: null }],
-              }
-            : [],
-      }),
-    );
-    await page.route(`**/v1/imports/${bb}/confirmations`, (route) => {
-      confirmed.push('bb-2026-10');
-      return route.fulfill({ json: { id: bb, status: 'confirmed' } });
-    });
     await page.goto('/imports');
     const chooser = page.waitForEvent('filechooser');
     await page.getByRole('button', { name: 'Selecionar arquivos' }).click();
@@ -5439,14 +5374,9 @@ for (const width of [390, 1440])
       },
     ]);
     const region = page.getByRole('region', { name: 'Importação automática em lote' });
-    await expect(
-      region.getByRole('button', { name: 'Importar 3 arquivo(s) identificado(s)' }),
-    ).toBeVisible();
     await expect(region.getByText('Arquivo repetido no lote.')).toBeVisible();
     await expect(region.getByText('PDF inválido')).toBeVisible();
-    await region.getByRole('button', { name: 'Importar 3 arquivo(s) identificado(s)' }).click();
-    await expect(region.getByText('Importado', { exact: true })).toHaveCount(3);
-    expect(confirmed.sort()).toEqual(['2026-10', '2026-11', 'bb-2026-10']);
+    await expect(region.getByText('Concluído', { exact: true })).toHaveCount(3);
     await expectNoHorizontalOverflow(page);
   });
 
@@ -5458,6 +5388,16 @@ test('individual review opens visibly and resumes a protected PDF after requesti
     card = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
   let detections = 0,
     uploaded = false;
+  await page.route('**/v1/imports/jobs', (route) => {
+    detections++;
+    return route.fulfill({
+      status: 422,
+      json: {
+        title:
+          'PDF protegido. Informe o CPF do titular ou a senha específica para abrir o arquivo.',
+      },
+    });
+  });
   await page.route('**/v1/imports/detect', (route) => {
     detections++;
     if (!route.request().postData()?.includes(cpf))
@@ -5552,17 +5492,24 @@ test('a recognized batch file opens individual routing without repeating its suc
 }) => {
   await signedIn(page);
   let detections = 0;
-  await page.route('**/v1/imports/detect', (route) => {
+  const job = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+  await page.route('**/v1/imports/jobs', (route) => {
     detections++;
+    return route.fulfill({ json: { id: job } });
+  });
+  await page.route(`**/v1/imports/jobs/${job}`, (route) => {
     return route.fulfill({
       json: {
-        kind: 'card_invoice',
-        institution: null,
-        billMonth: '2026-10',
-        automaticMonth: null,
-        itemCount: 1,
-        sourceFormat: 'csv',
-        summaryOnly: false,
+        status: 'review',
+        detected: {
+          kind: 'card_invoice',
+          institution: null,
+          billMonth: '2026-10',
+          automaticMonth: null,
+          itemCount: 1,
+          sourceFormat: 'csv',
+          summaryOnly: false,
+        },
       },
     });
   });
@@ -5590,43 +5537,17 @@ test('batch CPF unlock credentials survive analysis until upload and never enter
   const cpf = '12345678900',
     id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
   let uploaded = false;
-  await page.route('**/v1/imports/detect', (route) => {
+  await page.route('**/v1/imports/jobs', (route) => {
     if (!route.request().postData()?.includes(cpf))
       return route.fulfill({
         status: 422,
         json: { title: 'PDF protegido. Informe o CPF do titular.' },
       });
-    return route.fulfill({
-      json: {
-        kind: 'card_invoice',
-        institution: 'inter',
-        automaticMonth: '2026-11',
-        billMonth: '2026-11',
-        dueDate: '2026-11-10',
-        itemCount: 1,
-        sourceFormat: 'pdf',
-      },
-    });
-  });
-  await page.route('**/v1/cards/invoice-destinations?*', (route) =>
-    route.fulfill({ json: [{ id, name: 'Inter' }] }),
-  );
-  await page.route(`**/v1/cards/${id}/invoices/import`, (route) => {
-    expect(route.request().postData()).toContain(cpf);
     uploaded = true;
-    return route.fulfill({
-      json: {
-        id,
-        billMonth: '2026-11',
-        status: 'review',
-        version: 1,
-        parsed: {},
-        reconciliation: [],
-      },
-    });
+    return route.fulfill({ json: { id } });
   });
-  await page.route(`**/v1/cards/invoices/${id}/confirm`, (route) =>
-    route.fulfill({ json: { status: 'confirmed' } }),
+  await page.route(`**/v1/imports/jobs/${id}`, (route) =>
+    route.fulfill({ json: { status: 'completed', reviewUrl: `/cards?card=${id}&month=2026-11` } }),
   );
   await page.goto('/imports');
   const batch = page.getByRole('region', { name: 'Importação automática em lote' });
@@ -5646,8 +5567,7 @@ test('batch CPF unlock credentials survive analysis until upload and never enter
   await selectBatch();
   await cpfField.fill(cpf);
   await selectBatch();
-  await batch.getByRole('button', { name: 'Importar 1 arquivo(s) identificado(s)' }).click();
-  await expect(batch.getByText('Importado', { exact: true })).toBeVisible();
+  await expect(batch.getByText('Concluído', { exact: true })).toBeVisible();
   expect(uploaded).toBe(true);
   await expect(cpfField).toHaveCount(0);
   expect(
@@ -5663,7 +5583,7 @@ test('a new batch does not silently reuse credentials from the individual form',
 }) => {
   await signedIn(page);
   const cpf = '12345678900';
-  await page.route('**/v1/imports/detect', (route) => {
+  await page.route(/\/v1\/imports\/(detect|jobs)$/, (route) => {
     expect(route.request().postData()).not.toContain(cpf);
     return route.fulfill({
       status: 422,
@@ -5751,6 +5671,23 @@ test('batch invoice replacement stays in unified imports and requires explicit c
       json: { ...preview, status: 'confirmed', replacesInvoiceId: null, version: 2 },
     });
   });
+  await page.route('**/v1/imports/jobs', (route) => route.fulfill({ json: { id } }));
+  await page.route(`**/v1/imports/jobs/${id}`, (route) =>
+    route.fulfill({
+      json: {
+        status: 'review',
+        detected: {
+          kind: 'card_invoice',
+          institution: 'inter',
+          itemCount: 1,
+          sourceFormat: 'csv',
+          billMonth: '2026-10',
+          automaticMonth: '2026-10',
+          dueDate: '2026-10-20',
+        },
+      },
+    }),
+  );
   await page.goto('/imports');
   const picker = page.waitForEvent('filechooser');
   await page.getByRole('button', { name: 'Selecionar arquivos' }).click();
@@ -5761,7 +5698,6 @@ test('batch invoice replacement stays in unified imports and requires explicit c
     mimeType: 'text/csv',
     buffer: Buffer.from('synthetic replacement'),
   });
-  await page.getByRole('button', { name: /Importar 1 arquivo/ }).click();
   const batch = page.getByRole('region', { name: 'Importação automática em lote' });
   await batch.getByRole('button', { name: 'Revisar individualmente' }).click();
   expect(confirmations).toBe(0);

@@ -1,3 +1,5 @@
+import { ImportQueueService } from '../services/import-queue.service.js';
+import type { Response } from 'express';
 import { ImportConfirmationDto } from '../dto/import-confirmation.dto.js';
 import { SettlementMatchResourceDto } from '../../../core/integration/index.js';
 import { SettlementMatchingService } from '../services/settlement-matching.service.js';
@@ -10,11 +12,14 @@ import {
   Get,
   Headers,
   HttpCode,
+  HttpException,
   Inject,
   Param,
   Patch,
   Post,
+  Put,
   Req,
+  Res,
   UploadedFile,
   UseGuards,
   UseInterceptors,
@@ -43,9 +48,68 @@ export class ImportsController {
     @Inject(DatabaseService) private readonly db: DatabaseService,
     @Inject(ImportsService) private readonly imports: ImportsService,
     @Inject(ImportReprocessingService) private readonly reprocessing: ImportReprocessingService,
+    @Inject(ImportQueueService) private readonly queue?: ImportQueueService,
   ) {}
   @Get() list(@Req() r: AuthenticatedRequest) {
     return this.db.forUser(r.identity.id, () => this.imports.list());
+  }
+  @Get('preferences')
+  preferences(@Req() r: AuthenticatedRequest) {
+    return this.queue!.preference(r.identity.id);
+  }
+  @Put('preferences')
+  updatePreferences(@Req() r: AuthenticatedRequest, @Body('automatic') automatic: boolean) {
+    if (typeof automatic !== 'boolean')
+      throw new UnprocessableEntityException('Informe o modo de importação.');
+    return this.queue!.preference(r.identity.id, automatic);
+  }
+  @Get('jobs')
+  jobs(@Req() r: AuthenticatedRequest) {
+    return this.queue!.list(r.identity.id);
+  }
+  @Get('jobs/:id')
+  job(@Req() r: AuthenticatedRequest, @Param('id') id: string) {
+    return this.queue!.status(r.identity.id, requireUuid(id));
+  }
+  @Get('jobs/:id/review-source')
+  reviewSource(@Req() r: AuthenticatedRequest, @Param('id') id: string) {
+    return this.queue!.reviewSource(r.identity.id, requireUuid(id));
+  }
+  @Post('jobs/:id/review-link')
+  linkReview(
+    @Req() r: AuthenticatedRequest,
+    @Param('id') id: string,
+    @Body('kind') kind: string,
+    @Body('resourceId') resourceId: string,
+  ) {
+    if (kind !== 'statement' && kind !== 'invoice')
+      throw new UnprocessableEntityException('Tipo de prévia inválido.');
+    return this.queue!.linkReview(r.identity.id, requireUuid(id), kind, requireUuid(resourceId));
+  }
+  @Post('jobs/:id/retry')
+  retryJob(@Req() r: AuthenticatedRequest, @Param('id') id: string) {
+    return this.queue!.retry(r.identity.id, requireUuid(id));
+  }
+  @Post('jobs')
+  @UseInterceptors(
+    FileInterceptor('file', { limits: { fileSize: 10 * 1024 * 1024, files: 1, fields: 2 } }),
+  )
+  enqueue(
+    @Req() r: AuthenticatedRequest,
+    @UploadedFile() file: Express.Multer.File,
+    @Body('password') password?: string,
+    @Body('cpf') cpf?: string,
+  ) {
+    if (!file?.size) throw new UnprocessableEntityException('Selecione um arquivo com conteúdo.');
+    return this.queue!.enqueue(r.identity.id, file, password, cpf);
+  }
+  @Get('failures')
+  failures(@Req() r: AuthenticatedRequest) {
+    return this.db.forUser(r.identity.id, () =>
+      this.db.query(
+        'SELECT id,file_name AS "fileName",reason,created_at AS "createdAt" FROM wallet.import_failures ORDER BY created_at DESC LIMIT 100',
+      ),
+    );
   }
   @Get(':id') @ApiOkResponse({ type: ImportBatchResourceDto }) get(
     @Req() r: AuthenticatedRequest,
@@ -139,20 +203,38 @@ export class ImportsController {
   )
   async detect(
     @Req() r: AuthenticatedRequest,
+    @Res({ passthrough: true }) response: Response,
     @Body('billMonth') billMonth: string | undefined,
     @Body('password') password: string | undefined,
     @Body('cpf') cpf: string | undefined,
     @UploadedFile() file: Express.Multer.File,
   ) {
     if (!file) throw new UnprocessableEntityException('Selecione um arquivo para identificar.');
-    return this.imports.detect(
-      r.identity.id,
-      file.buffer,
-      file.originalname,
-      billMonth,
-      password,
-      cpf,
-    );
+    try {
+      return await this.imports.detect(
+        r.identity.id,
+        file.buffer,
+        file.originalname,
+        billMonth,
+        password,
+        cpf,
+      );
+    } catch (error) {
+      const reason =
+        error instanceof HttpException && error.getStatus() < 500
+          ? error.message.slice(0, 400)
+          : 'O servidor não conseguiu identificar o arquivo. Tente enviá-lo novamente.';
+      const records = await this.db
+        .forUser(r.identity.id, () =>
+          this.db.query(
+            'INSERT INTO wallet.import_failures(actor_id,workspace_id,file_name,reason) VALUES(wallet.actor_id(),wallet.current_workspace_id(),$1,$2) RETURNING id',
+            [file.originalname.slice(0, 160), reason],
+          ),
+        )
+        .catch(() => undefined);
+      if (records?.[0]?.id) response.setHeader('X-Import-Failure-Id', records[0].id);
+      throw error;
+    }
   }
   @Patch(':id/items/:itemId')
   @ApiOkResponse({ type: ImportBatchResourceDto })

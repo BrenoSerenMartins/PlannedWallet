@@ -22,7 +22,7 @@ import { FileText as EmptyStateIcon } from 'lucide-react';
 import { Select } from '../../shared/ui/controls/select';
 import { MonthPicker } from '../../shared/ui/controls/month-picker';
 import { PageHeader } from '../../shared/ui/page-header';
-import { CheckCircle2 } from 'lucide-react';
+import { ShieldCheck } from 'lucide-react';
 import { ImportReview } from './components/import-review';
 import { useEffect, useRef, useState } from 'react';
 import { useStatementUploads } from './hooks/use-statement-uploads';
@@ -1002,11 +1002,11 @@ export function ImportsPage() {
                   </>
                 )}
               </section>
-              <div className="panel import-guide" role="note">
-                <CheckCircle2 size={18} aria-hidden="true" />
+              <div className="import-privacy-note" role="note">
+                <ShieldCheck size={16} aria-hidden="true" />
                 <p>
-                  O original fica criptografado durante o processamento e pode ser recuperado por
-                  até 24 horas se houver pendência.
+                  O arquivo fica criptografado durante a importação. Se houver pendência, você pode
+                  recuperar o original por até 24 horas.
                 </p>
               </div>
             </div>
@@ -1018,6 +1018,13 @@ export function ImportsPage() {
             />
           </div>
           <section hidden={view !== 'history'} className="panel history-panel">
+            <div className="section-heading">
+              <h2>Suas importações</h2>
+            </div>
+            {jobs.isError && <ErrorState error={jobs.error} retry={() => void jobs.refetch()} />}
+            {failures.isError && (
+              <ErrorState error={failures.error} retry={() => void failures.refetch()} />
+            )}
             {[
               ...(jobs.data ?? []),
               ...(failures.data ?? []).map((failure) => ({
@@ -1029,14 +1036,14 @@ export function ImportsPage() {
             ]
               .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
               .map((failure) => (
-                <div className="import-history-row" key={failure.id}>
+                <div className="import-history-row import-job-row" key={failure.id}>
                   <FileText size={20} aria-hidden="true" />
                   <div>
                     <strong>{failure.fileName}</strong>
                     <span>{new Date(failure.createdAt).toLocaleDateString('pt-BR')}</span>
-                    <span>{failure.reason}</span>
+                    {failure.reason && <span>{failure.reason}</span>}
                   </div>
-                  <span className="badge">
+                  <span className={`badge ${failure.status === 'completed' ? 'success' : ''}`}>
                     {failure.status === 'queued'
                       ? 'Na fila'
                       : failure.status === 'processing'
@@ -1047,10 +1054,14 @@ export function ImportsPage() {
                             ? 'Aguardando revisão'
                             : 'Falha'}
                   </span>
-                  {failure.reviewUrl && <Link to={failure.reviewUrl}>Abrir</Link>}
+                  {failure.reviewUrl && (
+                    <Link className="button secondary import-job-action" to={failure.reviewUrl}>
+                      {failure.status === 'review' ? 'Revisar' : 'Abrir'}
+                    </Link>
+                  )}
                   {failure.status === 'review' && !failure.reviewUrl && failure.canRetry && (
                     <Button
-                      className="secondary"
+                      className="secondary import-job-action"
                       disabled={busy || detecting}
                       onClick={async () => {
                         try {
@@ -1078,7 +1089,7 @@ export function ImportsPage() {
                   )}
                   {(failure.status === 'failed' ||
                     (failure.status === 'review' && !failure.reviewUrl && !failure.canRetry)) && (
-                    <div className="inline-actions">
+                    <div className="inline-actions import-job-action">
                       {(failure.canRetry || automaticBatch.failedFile(failure.id)) && (
                         <Button
                           className="secondary"
@@ -1091,12 +1102,11 @@ export function ImportsPage() {
                                 });
                                 await jobs.refetch();
                               } catch (cause) {
-                                setDetectError(
+                                notices.error(
                                   cause instanceof Error
                                     ? cause.message
                                     : 'Não foi possível reprocessar.',
                                 );
-                                setView('upload');
                               }
                               return;
                             }
@@ -1126,13 +1136,7 @@ export function ImportsPage() {
                   )}
                 </div>
               ))}
-            <div className="section-heading">
-              <div>
-                <h2>Suas importações</h2>
-                <p>Revise o histórico e acompanhe cada arquivo.</p>
-              </div>
-            </div>
-            {history.isPending ? (
+            {history.isPending || jobs.isPending || failures.isPending ? (
               <Loading />
             ) : history.isError ? (
               <ErrorState error={history.error} />
@@ -1156,7 +1160,10 @@ export function ImportsPage() {
                   <ChevronRight size={16} />
                 </Link>
               ))
-            ) : (
+            ) : jobs.data?.length ||
+              failures.data?.length ||
+              jobs.isError ||
+              failures.isError ? null : (
               <EmptyState
                 icon={<EmptyStateIcon size={28} strokeWidth={1.5} />}
                 title="Seu histórico começa no primeiro arquivo"

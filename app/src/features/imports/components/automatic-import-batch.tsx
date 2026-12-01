@@ -124,7 +124,7 @@ export function AutomaticImportBatch({
         10 MB por arquivo · 100 MB por lote
       </p>
       {batch.sending && (
-        <div role="status">
+        <div className="import-upload-progress" role="status">
           <p>
             {batch.sending.percent === 100
               ? `Envio concluído. Aguardando processamento de ${batch.sending.name}.`
@@ -135,6 +135,7 @@ export function AutomaticImportBatch({
       )}
       {batch.rows.length > 0 && (
         <progress
+          className="import-processing-progress"
           aria-label="Processamento dos arquivos"
           value={processed}
           max={batch.rows.length}

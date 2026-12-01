@@ -418,3 +418,5 @@ O envio em lote registra cada arquivo no PostgreSQL antes da leitura. O backend 
 O modo automático é uma preferência do espaço, desligada por padrão. O servidor usa a preferência vigente no momento do envio e encaminha casos ambíguos para revisão. O original e as credenciais de leitura ficam criptografados durante o trabalho. A fila descarta o original após gerar a prévia e permite recuperar arquivos com falha ou sem destino por até 24 horas. A rotina de retomada também limpa os originais expirados.
 
 Na tela de envio, o controle Importação automática usa o componente de alternância compartilhado e fica abaixo de Selecionar arquivos. Ao abrir a tela, o controle recupera a última escolha salva no servidor para aquele espaço.
+
+O envio mostra barras separadas para transferência e processamento. O aviso de privacidade informa o prazo de recuperação do original. No Histórico, os motivos de falha e as ações de revisão e reenvio ficam junto do arquivo, com espaço para quebrar linha em telas estreitas. O estado vazio só aparece quando as consultas terminam sem registros.

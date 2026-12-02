@@ -107,7 +107,14 @@ export class PlanningBenefitAccountDto {
   @ApiProperty({ type: String }) name!: string;
   @ApiProperty({ enum: ['received', 'following'] }) benefitCreditMonth!: 'received' | 'following';
 }
+class PlanningOpeningDto {
+  @ApiProperty({ type: Number, nullable: true }) amount!: number | null;
+  @ApiProperty({ type: Number, nullable: true }) available!: number | null;
+  @ApiProperty({ enum: ['manual', 'calculated', 'estimated', 'unavailable'] })
+  source!: 'manual' | 'calculated' | 'estimated' | 'unavailable';
+}
 export class MonthlyPlanResourceDto {
+  @ApiPropertyOptional({ type: PlanningOpeningDto }) opening?: PlanningOpeningDto;
   @ApiPropertyOptional({ type: [PlannedCardBillDto] }) cardPlans?: PlannedCardBillDto[];
   @ApiPropertyOptional({ type: [PlanningCardBillDto] }) cardBills?: PlanningCardBillDto[];
   @ApiPropertyOptional({ type: PeriodBudgetDto }) budget?: PeriodBudgetDto;

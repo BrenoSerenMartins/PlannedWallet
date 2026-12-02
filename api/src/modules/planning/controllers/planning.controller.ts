@@ -45,6 +45,24 @@ export class PlanningController {
       true,
     );
   }
+  @Put(':month/opening')
+  @ApiBody({
+    schema: {
+      type: 'object',
+      required: ['amount'],
+      properties: { amount: { type: 'integer', nullable: true } },
+    },
+  })
+  @ApiOkResponse({ type: MonthlyPlanResourceDto })
+  saveOpening(
+    @Req() r: AuthenticatedRequest,
+    @Param('month') month: string,
+    @Body('amount') amount: number | null,
+  ) {
+    if (amount !== null && !Number.isSafeInteger(amount))
+      throw new BadRequestException('Informe um saldo válido.');
+    return this.db.forUser(r.identity.id, () => this.planning.saveOpening(month, amount));
+  }
   @Put(':month')
   @ApiBody({ type: SaveMonthlyPlanDto })
   @ApiOkResponse({ type: MonthlyPlanResourceDto })

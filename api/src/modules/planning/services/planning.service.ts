@@ -35,7 +35,7 @@ export class PlanningService implements PlanningBackup {
     @Optional() @Inject(CARD_FORECAST) private readonly cards?: CardForecast,
   ) {}
   async summary(month: string, scope: 'all' | 'cash' | 'benefits' = 'all') {
-    const { from, to } = planningPeriod(month);
+    const { from, to, previous } = planningPeriod(month);
     const saved = await this.repository.find(month);
     const summary = planningSummary(
       month,
@@ -90,11 +90,58 @@ export class PlanningService implements PlanningBackup {
       await this.ledger.budgetActivity(from, to),
       scope,
     );
+    let opening;
+    if (scope === 'all') {
+      const override = await this.repository.openingOverride(month);
+      let amount = override ?? budget.carried;
+      let source: 'manual' | 'calculated' | 'estimated' | 'unavailable' =
+        override !== null ? 'manual' : amount !== null ? 'calculated' : 'unavailable';
+      if (amount === null && previous >= '1900-01') {
+        const period = planningPeriod(previous);
+        const { totals } = planningSummary(
+          previous,
+          null,
+          await this.categories.list(true),
+          await this.ledger.planningActuals(period.from, period.to, scope, true),
+        );
+        const bills = (await this.cards?.planningBills(previous)) ?? [];
+        const preferences = (await this.repository.find(previous))?.cardPlans ?? [];
+        totals.actualExpense += bills
+          .filter(
+            (bill) =>
+              bill.billMonth <= previous &&
+              (preferences.find(
+                (item) => item.accountId === bill.accountId && item.billMonth === bill.billMonth,
+              )?.included ??
+                bill.billMonth === previous),
+          )
+          .reduce((paid, bill) => paid + bill.paid, 0);
+        totals.actualResult = totals.actualIncome - totals.actualExpense;
+        if (totals.actualIncome !== 0 || totals.actualExpense !== 0) {
+          amount = totals.actualResult;
+          source = 'estimated';
+        }
+      }
+      const activity =
+        budget.income -
+        budget.expense +
+        budget.transfers +
+        budget.unclassified +
+        (budget.adjustments ?? 0);
+      const available =
+        source === 'calculated' && budget.available !== null
+          ? budget.available
+          : amount === null
+            ? null
+            : amount + activity;
+      opening = { amount, source, available };
+    }
     return {
       ...summary,
       cardPlans: preferences,
       cardBills,
       budget,
+      opening,
       benefitAccounts: (await this.accounts.list())
         .filter((a) => ['benefit_food', 'benefit_meal'].includes(a.type))
         .map((a) => ({
@@ -105,6 +152,12 @@ export class PlanningService implements PlanningBackup {
         })),
     };
   }
+  async saveOpening(month: string, amount: number | null) {
+    planningPeriod(month);
+    await this.repository.saveOpeningOverride(month, amount);
+    return this.summary(month);
+  }
+
   async save(month: string, input: SaveMonthlyPlanDto) {
     planningPeriod(month);
     await this.repository.lock(month);

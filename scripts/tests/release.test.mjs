@@ -1,6 +1,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync, copyFileSync, readFileSync, rmSync } from 'node:fs';
+import {
+  mkdtempSync,
+  mkdirSync,
+  writeFileSync,
+  copyFileSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, delimiter } from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -176,7 +184,13 @@ test('identical schema to verified production does not require a database connec
   f.stage(false);
   const result = f.run(['Release', `--reviewed=${f.base}`], { FAIL_MIGRATION: '1' });
   assert.equal(result.status, 0, result.stderr);
-  assert.match(result.stdout, /sem mudanças de schema/);
+  assert.match(result.stdout, /^Deploy completo --- OK \(\w{40}\)\n$/);
+  const verification = join(f.work, '.verification');
+  const [logDir] = readdirSync(verification).filter((entry) => entry.startsWith('deploy.'));
+  assert.match(
+    readFileSync(join(verification, logDir, 'progress.log'), 'utf8'),
+    /sem mudanças de schema/,
+  );
   assert.ok(!readFileSync(f.calls, 'utf8').includes('run db:migrate'));
 });
 test('unknown production baseline still requires database verification', (t) => {

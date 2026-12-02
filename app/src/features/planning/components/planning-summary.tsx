@@ -1,3 +1,4 @@
+import { PlanningOpening } from './planning-opening';
 import { Link } from 'react-router-dom';
 import type { ReactNode } from 'react';
 import { HelpTip } from '../../../shared/ui/tooltip';
@@ -38,10 +39,10 @@ export function PlanningSummary({
       <section className="planning-metrics" aria-label="Resumo do planejamento">
         <article
           className="planning-metric metric-result bento-hero-gold"
-          aria-label="Resultado projetado"
+          aria-label="Resultado do mês"
         >
           <div className="planning-result-topline">
-            <span>Resultado projetado</span>
+            <span>Resultado do mês</span>
             <div className="planning-hero-controls">
               <div className="future-month-navigation" aria-label="Navegar entre meses">
                 <button
@@ -99,6 +100,7 @@ export function PlanningSummary({
                 </Link>
               )}
             </div>
+            {plan.opening && <PlanningOpening key={month} month={month} opening={plan.opening} />}
             <div
               className="planning-result-meter"
               role="img"

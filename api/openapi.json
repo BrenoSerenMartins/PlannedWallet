@@ -2395,6 +2395,47 @@
         "tags": ["Planning"]
       }
     },
+    "/v1/planning/{month}/opening": {
+      "put": {
+        "operationId": "PlanningController_saveOpening",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["amount"],
+                "properties": {
+                  "amount": {
+                    "type": "integer",
+                    "nullable": true
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MonthlyPlanResourceDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": ["Planning"]
+      }
+    },
     "/v1/planning/{month}/copies": {
       "post": {
         "operationId": "PlanningController_copy",
@@ -6186,6 +6227,24 @@
         },
         "required": ["id", "items"]
       },
+      "PlanningOpeningDto": {
+        "type": "object",
+        "properties": {
+          "amount": {
+            "type": "number",
+            "nullable": true
+          },
+          "available": {
+            "type": "number",
+            "nullable": true
+          },
+          "source": {
+            "type": "string",
+            "enum": ["manual", "calculated", "estimated", "unavailable"]
+          }
+        },
+        "required": ["amount", "available", "source"]
+      },
       "PlannedCardBillDto": {
         "type": "object",
         "properties": {
@@ -6560,6 +6619,9 @@
       "MonthlyPlanResourceDto": {
         "type": "object",
         "properties": {
+          "opening": {
+            "$ref": "#/components/schemas/PlanningOpeningDto"
+          },
           "cardPlans": {
             "type": "array",
             "items": {

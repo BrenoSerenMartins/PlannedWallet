@@ -10,12 +10,15 @@ fi
 mkdir -p .verification
 export npm_config_cache="${npm_config_cache:-$PWD/.verification/npm-cache}"
 log_dir=$(mktemp -d .verification/deploy.XXXXXX)
+progress() { printf "%s\n" "$1" >> "$log_dir/progress.log"; }
 run() {
   local label=$1 log="$log_dir/$1.log"
   shift
+  progress "$label --- EM EXECUÇÃO"
   if "$@" >"$log" 2>&1; then
-    printf '%s --- OK\n' "$label"
+    progress "$label --- OK"
   else
+    progress "$label --- FALHOU"
     printf '%s --- FALHOU. Detalhes: %s\n' "$label" "$log" >&2
     exit 1
   fi
@@ -47,7 +50,7 @@ fi
 if ! { git diff --cached --name-only; git diff --name-only "$base" HEAD; } | grep -q '^knowledge/'; then
   fail Knowledge 'Atualize e inclua knowledge/ no commit da publicação.'
 fi
-printf 'Revisão e knowledge --- OK\n'
+progress 'Revisão e knowledge --- OK'
 run Diff git diff --cached --check
 run Autenticacao gh api user --silent
 # Never infer the deployed schema from origin/main, which may not be live yet.
@@ -58,7 +61,7 @@ if node scripts/verify-production.mjs --baseline > "$log_dir/production.log" 2>&
     production=''
   fi
 fi
-printf 'Versão publicada --- OK (%s)\n' "${production:-verificação de banco obrigatória}"
+progress "Versão publicada --- ${production:-verificação de banco obrigatória}"
 
 run Automacao node --test scripts/tests/release.test.mjs
 run Dependencias npm ci --no-audit --no-fund
@@ -75,14 +78,14 @@ run Atualidade git fetch origin main
 # Identical SQL to a healthy deployed commit requires no migration for this release.
 # Unknown baseline or any SQL difference must use the database ledger; never skip failures.
 if [[ -n $production ]] && git diff --quiet "$production" -- supabase/migrations scripts/migrate.mjs; then
-  printf 'Migrations --- OK (sem mudanças de schema desde a versão publicada)\n'
+  progress 'Migrations --- OK (sem mudanças de schema desde a versão publicada)'
 else
   run Migrations npm run db:migrate
 fi
 if ! git diff --cached --quiet; then
   run Commit git commit -m "$1"
 else
-  printf 'Commit existente --- OK\n'
+  progress 'Commit existente --- OK'
 fi
 sha=$(git rev-parse HEAD)
 run Push git push origin main

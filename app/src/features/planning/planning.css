@@ -837,3 +837,28 @@ body .planning-page .budget-group-metric strong.negative-text {
   min-height: 44px;
   font-size: 12px;
 }
+
+.planning-opening {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding-block: 8px;
+  border-block-start: 1px solid var(--border);
+}
+
+.planning-opening > div {
+  display: grid;
+  gap: 4px;
+}
+
+.planning-opening > div > span {
+  color: var(--text-secondary);
+  font-size: var(--text-meta);
+}
+
+.planning-opening strong {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}

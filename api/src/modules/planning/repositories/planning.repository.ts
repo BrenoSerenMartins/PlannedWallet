@@ -8,6 +8,29 @@ export interface SavedMonthlyPlan extends BackupMonthlyPlan {
 @Injectable()
 export class PlanningRepository {
   constructor(@Inject(DatabaseService) private readonly db: DatabaseService) {}
+  async openingOverride(month: string): Promise<number | null> {
+    const [row] = await this.db.query(
+      'SELECT amount_minor FROM wallet.planning_opening_overrides WHERE workspace_id=wallet.current_workspace_id() AND month=$1',
+      [`${month}-01`],
+    );
+    return row ? Number(row.amount_minor) : null;
+  }
+
+  async saveOpeningOverride(month: string, amount: number | null) {
+    if (amount === null) {
+      await this.db.query(
+        'DELETE FROM wallet.planning_opening_overrides WHERE workspace_id=wallet.current_workspace_id() AND month=$1',
+        [`${month}-01`],
+      );
+      return;
+    }
+    await this.db.query(
+      `INSERT INTO wallet.planning_opening_overrides(month,amount_minor) VALUES($1,$2)
+      ON CONFLICT(workspace_id,month) DO UPDATE SET amount_minor=EXCLUDED.amount_minor`,
+      [`${month}-01`, amount],
+    );
+  }
+
   async lock(month: string) {
     await this.db.query(
       "SELECT pg_advisory_xact_lock(hashtextextended($1 || ':' || wallet.current_workspace_id()::text,0))",

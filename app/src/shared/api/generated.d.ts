@@ -1172,6 +1172,22 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/v1/planning/{month}/opening': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put: operations['PlanningController_saveOpening'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/v1/planning/{month}/copies': {
     parameters: {
       query?: never;
@@ -2616,6 +2632,12 @@ export interface components {
       id: string;
       items: components['schemas']['RecognitionChoiceDto'][];
     };
+    PlanningOpeningDto: {
+      amount: number | null;
+      available: number | null;
+      /** @enum {string} */
+      source: 'manual' | 'calculated' | 'estimated' | 'unavailable';
+    };
     PlannedCardBillDto: {
       accountId: string;
       billMonth: string;
@@ -2710,6 +2732,7 @@ export interface components {
       unclassifiedOutflow: number;
     };
     MonthlyPlanResourceDto: {
+      opening?: components['schemas']['PlanningOpeningDto'];
       cardPlans?: components['schemas']['PlannedCardBillDto'][];
       cardBills?: components['schemas']['PlanningCardBillDto'][];
       budget?: components['schemas']['PeriodBudgetDto'];
@@ -4866,6 +4889,31 @@ export interface operations {
     requestBody: {
       content: {
         'application/json': components['schemas']['SaveMonthlyPlanDto'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['MonthlyPlanResourceDto'];
+        };
+      };
+    };
+  };
+  PlanningController_saveOpening: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          amount: number | null;
+        };
       };
     };
     responses: {

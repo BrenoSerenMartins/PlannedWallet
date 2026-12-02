@@ -1172,3 +1172,42 @@ it('restores derived carryover from backup facts without creating monthly entrie
     expect((await ledger.exportRecords()).length).toBe(2);
   });
 });
+
+it('estimates historical opening, then applies and clears a monthly override without changing the ledger', async () => {
+  await benefitPlanningSpace(async () => {
+    const checking = await accounts.create({
+      name: 'Checking with reference',
+      institution: 'mercado_pago',
+      type: 'checking',
+      openingBalance: 0,
+      openingDate: '2026-11-01',
+    });
+    await accounts.create({
+      name: 'Without reference',
+      institution: 'mercado_pago',
+      type: 'checking',
+    });
+    await ledger.create({
+      accountId: checking.id,
+      amount: 43709,
+      transactionDate: '2026-11-15',
+      description: 'November income',
+      transactionType: 'income',
+    });
+    await ledger.create({
+      accountId: checking.id,
+      amount: 70400,
+      transactionDate: '2026-12-01',
+      description: 'December income',
+      transactionType: 'income',
+    });
+    const automatic = await planning.summary('2026-12');
+    expect(automatic.opening).toEqual({ amount: 43709, source: 'estimated', available: 114109 });
+    const manual = await planning.saveOpening('2026-12', 0);
+    expect(manual.opening).toEqual({ amount: 0, source: 'manual', available: 70400 });
+    expect(manual.totals).toEqual(automatic.totals);
+    expect(manual.budget).toEqual(automatic.budget);
+    expect((await planning.summary('2026-11')).opening?.source).toBe('unavailable');
+    expect((await planning.saveOpening('2026-12', null)).opening).toEqual(automatic.opening);
+  });
+});

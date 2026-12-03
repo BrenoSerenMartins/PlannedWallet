@@ -123,3 +123,5 @@ Concluído quando a soma fecha por conta e por espaço, a sobra atravessa meses 
 ### Saldo trazido no planejamento mensal
 
 A interface mostra o resultado realizado do mês e, separadamente, o saldo trazido e o disponível no planejamento. O saldo trazido usa a posição calculada das contas na virada. Quando essa posição estiver incompleta, usa o resultado realizado do mês anterior como estimativa se houver atividade financeira nesse mês. O ajuste manual fica salvo por espaço e mês, aceita zero e pode ser removido para voltar ao cálculo automático. A previsão ajustada usa o saldo informado e os fluxos do mês. Extrato, saldos das contas e resultado mensal continuam calculados a partir dos fatos financeiros.
+
+O card principal destaca o disponível quando ele pode ser calculado e mantém o resultado do mês em uma linha secundária. Conferir saldos reúne a origem e a edição do saldo trazido, a comparação do resultado com o previsto e os demais fluxos que compõem o disponível.

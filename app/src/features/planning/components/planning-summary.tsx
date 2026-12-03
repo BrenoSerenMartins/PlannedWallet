@@ -24,6 +24,9 @@ export function PlanningSummary({
   periodActions?: ReactNode;
 }) {
   const { totals: t } = plan;
+  const available = plan.opening?.available;
+  const hasAvailable = available != null;
+  const headline = hasAvailable ? 'Disponível no planejamento' : 'Resultado do mês';
   const incomeProgress =
     t.plannedIncome && t.plannedIncome > 0
       ? Math.min(100, Math.max(0, (t.actualIncome / t.plannedIncome) * 100))
@@ -37,12 +40,9 @@ export function PlanningSummary({
   return (
     <>
       <section className="planning-metrics" aria-label="Resumo do planejamento">
-        <article
-          className="planning-metric metric-result bento-hero-gold"
-          aria-label="Resultado do mês"
-        >
+        <article className="planning-metric metric-result bento-hero-gold" aria-label={headline}>
           <div className="planning-result-topline">
-            <span>Resultado do mês</span>
+            <span>{headline}</span>
             <div className="planning-hero-controls">
               <div className="future-month-navigation" aria-label="Navegar entre meses">
                 <button
@@ -80,8 +80,8 @@ export function PlanningSummary({
             </div>
           </div>
           <div className="planning-result-mainline">
-            <strong className="planning-result-value">{money(t.actualResult)}</strong>
-            {t.resultDifference !== null && (
+            <strong className="planning-result-value">{money(available ?? t.actualResult)}</strong>
+            {!hasAvailable && t.resultDifference !== null && (
               <span
                 className={`planning-result-difference ${t.resultDifference >= 0 ? 'positive-text' : 'negative-text'}`}
               >
@@ -92,15 +92,22 @@ export function PlanningSummary({
           </div>
           <div className="planning-result-footer">
             <div className="planning-result-footer-row">
-              <span>Previsto: {display(t.plannedResult)}</span>
-              {!!plan.budget?.accounts.length && (
-                <Link to="/accounts" className="planning-balance-link">
-                  {plan.budget.coverage === 'complete' ? 'Ver contas' : 'Conferir saldos'}
-                  <ChevronRight size={14} aria-hidden="true" />
-                </Link>
+              <span>
+                {hasAvailable
+                  ? `Resultado do mês: ${money(t.actualResult)}`
+                  : `Previsto: ${display(t.plannedResult)}`}
+              </span>
+              {plan.opening ? (
+                <PlanningOpening key={month} month={month} opening={plan.opening} totals={t} />
+              ) : (
+                !!plan.budget?.accounts.length && (
+                  <Link to="/accounts" className="planning-balance-link">
+                    {plan.budget.coverage === 'complete' ? 'Ver contas' : 'Conferir saldos'}
+                    <ChevronRight size={14} aria-hidden="true" />
+                  </Link>
+                )
               )}
             </div>
-            {plan.opening && <PlanningOpening key={month} month={month} opening={plan.opening} />}
             <div
               className="planning-result-meter"
               role="img"

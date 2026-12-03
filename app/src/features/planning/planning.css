@@ -838,27 +838,38 @@ body .planning-page .budget-group-metric strong.negative-text {
   font-size: 12px;
 }
 
-.planning-opening {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px 12px;
-  padding-block: 8px;
-  border-block-start: 1px solid var(--border);
-}
-
-.planning-opening > div {
+.planning-opening-details {
   display: grid;
-  gap: 4px;
+  gap: 12px;
+  margin: 0 0 16px;
 }
 
-.planning-opening > div > span {
+.planning-opening-details > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.planning-opening-details small {
+  display: block;
   color: var(--text-secondary);
-  font-size: var(--text-meta);
 }
 
-.planning-opening strong {
+.planning-opening-details dd {
+  margin: 0;
+  font-weight: 700;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+
+.planning-opening-details > div:last-child {
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+button.planning-balance-link {
+  padding: 0;
+  border: 0;
+  background: transparent;
 }

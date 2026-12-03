@@ -1,3 +1,4 @@
+import { ChevronRight } from 'lucide-react';
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { jsonBody, request } from '../../../shared/api/client';
@@ -15,12 +16,15 @@ const labels = {
 export function PlanningOpening({
   month,
   opening,
+  totals,
 }: {
   month: string;
   opening: NonNullable<MonthlyPlan['opening']>;
+  totals: MonthlyPlan['totals'];
 }) {
   const client = useQueryClient();
   const [open, setOpen] = useState(false);
+  const [editing, setEditing] = useState(false);
   const [value, setValue] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -42,67 +46,108 @@ export function PlanningOpening({
     }
   }
 
+  const otherMovements =
+    opening.amount === null || opening.available === null
+      ? null
+      : opening.available - opening.amount - totals.actualResult;
   return (
-    <div className="planning-opening">
-      <div>
-        <span>Saldo trazido · {labels[opening.source]}</span>
-        <strong>{opening.amount === null ? 'Indisponível' : money(opening.amount)}</strong>
-      </div>
-      <div>
-        <span>Disponível no planejamento</span>
-        <strong>{opening.available === null ? 'Indisponível' : money(opening.available)}</strong>
-      </div>
-      <Button
-        className="secondary compact"
+    <>
+      <button
+        type="button"
+        className="planning-balance-link"
         onClick={() => {
-          setValue(opening.amount === null ? '' : money(opening.amount));
+          setEditing(false);
           setError('');
           setOpen(true);
         }}
       >
-        Editar saldo trazido
-      </Button>
+        Conferir saldos <ChevronRight size={14} aria-hidden="true" />
+      </button>
       <Modal
         open={open}
         onOpenChange={(next) => {
           if (!busy) setOpen(next);
         }}
-        title="Saldo trazido"
+        title="Conferir saldos"
       >
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
-            void save();
-          }}
-        >
-          <label>
-            Disponível na virada (R$)
-            <input
-              inputMode="decimal"
-              value={value}
-              onChange={(event) => setValue(event.target.value)}
-              disabled={busy}
-              required
-            />
-          </label>
-          {error && <p role="alert">{error}</p>}
-          <div className="inline-actions">
-            <Button type="submit" disabled={busy || !value.trim()}>
-              Salvar saldo
-            </Button>
-            {opening.source === 'manual' && (
-              <Button
-                type="button"
-                className="secondary"
-                disabled={busy}
-                onClick={() => void save(true)}
-              >
-                Voltar ao automático
-              </Button>
-            )}
+        <dl className="planning-opening-details">
+          <div>
+            <dt>
+              Saldo do mês anterior <small>{labels[opening.source]}</small>
+            </dt>
+            <dd>{opening.amount === null ? 'Indisponível' : money(opening.amount)}</dd>
           </div>
-        </form>
+          <div>
+            <dt>
+              Resultado do mês
+              {totals.resultDifference !== null && (
+                <small>
+                  {totals.resultDifference > 0 ? '+' : ''}
+                  {money(totals.resultDifference)} vs. previsto
+                </small>
+              )}
+            </dt>
+            <dd>{money(totals.actualResult)}</dd>
+          </div>
+          {otherMovements !== null && otherMovements !== 0 && (
+            <div>
+              <dt>
+                Outros movimentos <small>Diferença entre o resultado e os fluxos das contas</small>
+              </dt>
+              <dd>{money(otherMovements)}</dd>
+            </div>
+          )}
+          <div>
+            <dt>Disponível no planejamento</dt>
+            <dd>{opening.available === null ? 'Indisponível' : money(opening.available)}</dd>
+          </div>
+        </dl>
+        {editing ? (
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              void save();
+            }}
+          >
+            <label>
+              Disponível na virada (R$)
+              <input
+                inputMode="decimal"
+                value={value}
+                onChange={(event) => setValue(event.target.value)}
+                disabled={busy}
+                required
+              />
+            </label>
+            {error && <p role="alert">{error}</p>}
+            <div className="inline-actions">
+              <Button type="submit" disabled={busy || !value.trim()}>
+                Salvar saldo
+              </Button>
+              {opening.source === 'manual' && (
+                <Button
+                  type="button"
+                  className="secondary"
+                  disabled={busy}
+                  onClick={() => void save(true)}
+                >
+                  Voltar ao automático
+                </Button>
+              )}
+            </div>
+          </form>
+        ) : (
+          <Button
+            className="secondary"
+            onClick={() => {
+              setValue(opening.amount === null ? '' : money(opening.amount));
+              setEditing(true);
+            }}
+          >
+            Editar saldo trazido
+          </Button>
+        )}
       </Modal>
-    </div>
+    </>
   );
 }

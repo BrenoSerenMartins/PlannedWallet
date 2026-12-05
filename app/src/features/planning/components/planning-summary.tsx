@@ -4,7 +4,7 @@ import type { ReactNode } from 'react';
 import { HelpTip } from '../../../shared/ui/tooltip';
 import { ArrowDownLeft, ArrowUpRight, ChevronLeft, ChevronRight } from 'lucide-react';
 import type { MonthlyPlan } from '../../../shared/api/resources';
-import { money } from '../../../shared/formatting/money';
+import { dateToday, money } from '../../../shared/formatting/money';
 import { MonthPicker } from '../../../shared/ui/controls/month-picker';
 import { shiftMonth } from '../../../shared/formatting/month';
 const display = (value: number | null) => (value === null ? 'Não definido' : money(value));
@@ -24,6 +24,21 @@ export function PlanningSummary({
   periodActions?: ReactNode;
 }) {
   const { totals: t } = plan;
+  const closedMonth = month < dateToday().slice(0, 7);
+  const remainingBudget = plan.lines.reduce((balance, line) => {
+    const remaining = Math.max(0, (line.planned ?? 0) - line.actual);
+    return balance + (line.type === 'income' ? remaining : -remaining);
+  }, 0);
+  const remainingBills = (plan.cardBills ?? [])
+    .filter((bill) => bill.included)
+    .reduce((amount, bill) => amount + bill.remaining, 0);
+  const projected = closedMonth
+    ? t.actualResult
+    : t.plannedResult === null
+      ? null
+      : t.actualResult + remainingBudget - remainingBills;
+  const projectedDifference =
+    projected === null || t.plannedResult === null ? null : projected - t.plannedResult;
   const incomeProgress =
     t.plannedIncome && t.plannedIncome > 0
       ? Math.min(100, Math.max(0, (t.actualIncome / t.plannedIncome) * 100))
@@ -42,7 +57,7 @@ export function PlanningSummary({
           aria-label="Resultado do mês"
         >
           <div className="planning-result-topline">
-            <span>Resultado do mês</span>
+            <span>Projetado para o fim do mês</span>
             <div className="planning-hero-controls">
               <div className="future-month-navigation" aria-label="Navegar entre meses">
                 <button
@@ -80,19 +95,20 @@ export function PlanningSummary({
             </div>
           </div>
           <div className="planning-result-mainline">
-            <strong className="planning-result-value">{money(t.actualResult)}</strong>
-            {t.resultDifference !== null && (
+            <strong className="planning-result-value">{display(projected)}</strong>
+            {projectedDifference !== null && (
               <span
-                className={`planning-result-difference ${t.resultDifference >= 0 ? 'positive-text' : 'negative-text'}`}
+                className={`planning-result-difference ${projectedDifference >= 0 ? 'positive-text' : 'negative-text'}`}
               >
-                {t.resultDifference > 0 ? '+' : ''}
-                {money(t.resultDifference)} vs. planejado
+                {projectedDifference > 0 ? '+' : ''}
+                {money(projectedDifference)} vs. planejado
               </span>
             )}
           </div>
           <div className="planning-result-footer">
             <div className="planning-result-footer-row">
-              <span>Resultado planejado: {display(t.plannedResult)}</span>
+              <span>Realizado {money(t.actualResult)}</span>
+              <span>Planejado {display(t.plannedResult)}</span>
               {plan.opening ? (
                 <PlanningOpening key={month} month={month} opening={plan.opening} totals={t} />
               ) : (

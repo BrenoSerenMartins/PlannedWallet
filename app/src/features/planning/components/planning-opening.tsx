@@ -98,7 +98,7 @@ export function PlanningOpening({
           {projectedResult !== null && (
             <div>
               <dt>
-                Resultado projetado <small>Somado ao saldo trazido para estimar o fechamento</small>
+                Resultado esperado <small>Somado ao saldo trazido para estimar o fechamento</small>
               </dt>
               <dd>{money(projectedResult)}</dd>
             </div>

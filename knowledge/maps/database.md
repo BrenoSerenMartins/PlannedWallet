@@ -91,3 +91,5 @@ MP closing reference (2026-10-31): no migration. Existing financial_accounts.bal
 ## Incremental ledger totals
 
 Migration `202611220004_ledger_daily_totals.sql` backfills workspace-scoped daily ledger totals and maintains them on transaction writes and reversals. The ledger summaries, monthly series and realized planning amounts read the precomputed totals. Monetary amounts remain exact and counters use bigint.
+
+A listagem de contas, a leitura do saldo na conciliação e o saldo anterior a uma data usam os totais diários. O índice por espaço, proprietário, conta e data atende essas consultas.

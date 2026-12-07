@@ -61,9 +61,7 @@ it('converts active old corrections without changing money and preserves reverse
       );
       expect(Number(state.balance)).toBe(11500);
       expect(Number(state.opening_balance_minor)).toBe(12500);
-      const history = await new BalanceBasisService(new BalanceBasisRepository(db.service)).history(
-        a,
-      );
+      const history = await new BalanceBasisRepository(db.service).history(a);
       expect(history).toHaveLength(1);
       expect(history[0].operation).toBe('legacy_conversion');
       expect(history[0].details.legacyCorrections).toHaveLength(2);

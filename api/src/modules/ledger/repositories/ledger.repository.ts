@@ -362,7 +362,7 @@ export class LedgerRepository {
   }
   async balanceBefore(accountId: string, date: string) {
     const [r] = await this.db.query(
-      'SELECT coalesce(sum(amount_minor),0) total FROM wallet.transactions WHERE user_id=$1 AND account_id=$2 AND transaction_date<$3 AND reversed_at IS NULL',
+      'SELECT coalesce(sum(amount_minor),0) total FROM wallet.ledger_daily_totals WHERE user_id=$1 AND workspace_id=wallet.current_workspace_id() AND account_id=$2 AND transaction_date<$3',
       [this.db.userId, accountId, date],
     );
     return Number(r.total);

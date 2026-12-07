@@ -6556,6 +6556,9 @@
       "PlanningTotalsDto": {
         "type": "object",
         "properties": {
+          "carryoverAdjustment": {
+            "type": "number"
+          },
           "incomeDifference": {
             "type": "number",
             "nullable": true

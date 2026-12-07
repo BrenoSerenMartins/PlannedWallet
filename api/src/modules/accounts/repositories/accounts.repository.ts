@@ -9,7 +9,19 @@ export class AccountsRepository {
   constructor(@Inject(DatabaseService) private readonly db: DatabaseService) {}
   async list(): Promise<AccountResource[]> {
     const rows = await this.db.query(
-      `SELECT a.*, NOT EXISTS(SELECT 1 FROM wallet.transactions existing WHERE existing.user_id=a.user_id AND existing.account_id=a.id) AND NOT EXISTS(SELECT 1 FROM wallet.account_balance_history h WHERE h.user_id=a.user_id AND h.account_id=a.id) AS opening_position_editable, a.opening_balance_minor+coalesce((SELECT sum(t.amount_minor) FROM wallet.transactions t WHERE t.user_id=a.user_id AND t.account_id=a.id AND t.reversed_at IS NULL),0) AS balance FROM wallet.financial_accounts a WHERE a.user_id=$1 ORDER BY a.created_at,a.id`,
+      `WITH balances AS (
+        SELECT account_id, sum(amount_minor) AS net
+        FROM wallet.ledger_daily_totals
+        WHERE user_id=$1 AND workspace_id=wallet.current_workspace_id()
+        GROUP BY account_id
+      )
+      SELECT a.*,
+        NOT EXISTS(SELECT 1 FROM wallet.transactions existing WHERE existing.user_id=a.user_id AND existing.account_id=a.id)
+        AND NOT EXISTS(SELECT 1 FROM wallet.account_balance_history h WHERE h.user_id=a.user_id AND h.account_id=a.id) AS opening_position_editable,
+        a.opening_balance_minor + coalesce(b.net,0) AS balance
+      FROM wallet.financial_accounts a
+      LEFT JOIN balances b ON b.account_id=a.id
+      WHERE a.user_id=$1 ORDER BY a.created_at,a.id`,
       [this.db.userId],
     );
     return rows.map((r) => ({

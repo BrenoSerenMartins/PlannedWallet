@@ -2718,6 +2718,7 @@ export interface components {
       archived: boolean;
     };
     PlanningTotalsDto: {
+      carryoverAdjustment?: number;
       incomeDifference: number | null;
       expenseDifference: number | null;
       resultDifference: number | null;

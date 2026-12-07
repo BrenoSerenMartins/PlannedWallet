@@ -1179,13 +1179,8 @@ it('estimates historical opening, then applies and clears a monthly override wit
       name: 'Checking with reference',
       institution: 'mercado_pago',
       type: 'checking',
-      openingBalance: 0,
+      openingBalance: 10000,
       openingDate: '2026-11-01',
-    });
-    await accounts.create({
-      name: 'Without reference',
-      institution: 'mercado_pago',
-      type: 'checking',
     });
     await ledger.create({
       accountId: checking.id,
@@ -1201,14 +1196,23 @@ it('estimates historical opening, then applies and clears a monthly override wit
       description: 'December income',
       transactionType: 'income',
     });
+    expect((await planning.summary('2026-12')).budget?.carried).toBe(53709);
     const automatic = await planning.summary('2026-12');
     expect(automatic.opening).toEqual({ amount: 43709, source: 'estimated', available: 114109 });
     const manual = await planning.saveOpening('2026-12', 0);
     expect(manual.opening).toEqual({ amount: 0, source: 'manual', available: 70400 });
     expect(manual.totals).toEqual(automatic.totals);
     expect(manual.budget).toEqual(automatic.budget);
-    expect((await planning.summary('2026-11')).opening?.source).toBe('unavailable');
+    const november = await planning.summary('2026-11');
+    expect(november.opening?.source).toBe('unavailable');
+    expect(november.totals).toMatchObject({
+      actualIncome: 43709,
+      actualExpense: 0,
+      carryoverAdjustment: -43709,
+      actualResult: 0,
+    });
     expect((await planning.saveOpening('2026-12', null)).opening).toEqual(automatic.opening);
+    expect((await planning.summary('2026-11')).totals.actualResult).toBe(43709);
   });
 });
 

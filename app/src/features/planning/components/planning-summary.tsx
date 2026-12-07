@@ -96,10 +96,6 @@ export function PlanningSummary({
           </div>
           <div className="planning-result-footer">
             <div className="planning-result-footer-row">
-              <span>Saldo trazido {display(opening ?? null)}</span>
-              <span>
-                {closedMonth ? 'Resultado do mês' : 'Resultado esperado'} {display(projectedResult)}
-              </span>
               <span>Resultado planejado {display(t.plannedResult)}</span>
               {plan.opening ? (
                 <PlanningOpening

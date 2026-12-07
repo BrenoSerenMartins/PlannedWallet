@@ -9,7 +9,7 @@ import { Button, Modal } from '../../../shared/ui/primitives';
 const labels = {
   manual: 'Manual',
   calculated: 'Calculado',
-  estimated: 'Estimado pelo mês anterior',
+  estimated: 'Receitas menos despesas do mês anterior',
   unavailable: 'Sem referência',
 };
 
@@ -83,6 +83,14 @@ export function PlanningOpening({
             <dt>Resultado realizado no mês</dt>
             <dd>{money(totals.actualResult)}</dd>
           </div>
+          {!!totals.carryoverAdjustment && (
+            <div>
+              <dt>
+                Ajuste de saldo trazido <small>Incluído no resultado deste mês</small>
+              </dt>
+              <dd>{money(totals.carryoverAdjustment)}</dd>
+            </div>
+          )}
           {otherMovements !== null && otherMovements !== 0 && (
             <div>
               <dt>

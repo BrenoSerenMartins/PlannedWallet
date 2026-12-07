@@ -20,7 +20,7 @@ import {
   type BackupMonthlyPlan,
   type PlanningBackup,
 } from '../../../core/integration/index.js';
-import { requireVersion } from '../../../core/rest/index.js';
+import { exactAmount, requireVersion } from '../../../core/rest/index.js';
 import { PlanningRepository } from '../repositories/planning.repository.js';
 import type { CopyMonthlyPlanDto, SaveMonthlyPlanDto } from '../dto/planning.dto.js';
 import { planningPeriod } from './planning-period.js';
@@ -36,6 +36,7 @@ export class PlanningService implements PlanningBackup {
   ) {}
   async summary(month: string, scope: 'all' | 'cash' | 'benefits' = 'all') {
     const { from, to, previous } = planningPeriod(month);
+    const next = month === '9998-12' ? null : to.slice(0, 7);
     const saved = await this.repository.find(month);
     const summary = planningSummary(
       month,
@@ -92,10 +93,23 @@ export class PlanningService implements PlanningBackup {
     );
     let opening;
     if (scope === 'all') {
+      // The next month's override sets this month's corrected result.
+      const corrected = next ? await this.repository.openingOverride(next) : null;
+      const adjustment =
+        corrected === null ? 0 : exactAmount(corrected - summary.totals.actualResult);
+      if (corrected !== null && adjustment !== 0) {
+        const totals = summary.totals;
+        totals.carryoverAdjustment = adjustment;
+        totals.actualResult = corrected;
+        totals.resultDifference =
+          totals.plannedResult === null
+            ? null
+            : exactAmount(totals.actualResult - totals.plannedResult);
+      }
       const override = await this.repository.openingOverride(month);
-      let amount = override ?? budget.carried;
-      let source: 'manual' | 'calculated' | 'estimated' | 'unavailable' =
-        override !== null ? 'manual' : amount !== null ? 'calculated' : 'unavailable';
+      let amount = override;
+      let source: 'manual' | 'estimated' | 'unavailable' =
+        override !== null ? 'manual' : 'unavailable';
       if (amount === null && previous >= '1900-01') {
         const period = planningPeriod(previous);
         const { totals } = planningSummary(
@@ -128,12 +142,7 @@ export class PlanningService implements PlanningBackup {
         budget.transfers +
         budget.unclassified +
         (budget.adjustments ?? 0);
-      const available =
-        source === 'calculated' && budget.available !== null
-          ? budget.available
-          : amount === null
-            ? null
-            : amount + activity;
+      const available = amount === null ? null : exactAmount(amount + activity + adjustment);
       opening = { amount, source, available };
     }
     return {

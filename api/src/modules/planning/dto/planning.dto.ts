@@ -95,6 +95,7 @@ export class PlanningLineResourceDto {
   @ApiProperty({ type: Boolean }) archived!: boolean;
 }
 export class PlanningTotalsDto {
+  @ApiPropertyOptional({ type: Number }) carryoverAdjustment?: number;
   @ApiProperty({ type: Number, nullable: true }) incomeDifference!: number | null;
   @ApiProperty({ type: Number, nullable: true }) expenseDifference!: number | null;
   @ApiProperty({ type: Number, nullable: true }) resultDifference!: number | null;

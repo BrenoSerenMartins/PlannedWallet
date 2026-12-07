@@ -22,7 +22,7 @@ export class BalanceBasisRepository {
   constructor(@Inject(DatabaseService) private readonly db: DatabaseService) {}
   async state(accountId: string) {
     const [row] = await this.db.query(
-      `SELECT a.*,a.opening_balance_minor+coalesce((SELECT sum(t.amount_minor) FROM wallet.transactions t WHERE t.account_id=a.id AND t.reversed_at IS NULL),0) AS balance FROM wallet.financial_accounts a WHERE a.user_id=$1 AND a.id=$2 FOR UPDATE`,
+      `SELECT a.*,a.opening_balance_minor+coalesce((SELECT sum(t.amount_minor) FROM wallet.ledger_daily_totals t WHERE t.workspace_id=a.workspace_id AND t.user_id=a.user_id AND t.account_id=a.id),0) AS balance FROM wallet.financial_accounts a WHERE a.user_id=$1 AND a.id=$2 FOR UPDATE`,
       [this.db.userId, accountId],
     );
     return row

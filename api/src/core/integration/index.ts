@@ -239,6 +239,7 @@ export interface LedgerBackup {
 export * from './resource-dto.js';
 
 export interface BackupMonthlyPlan {
+  disabledCategoryIds?: string[];
   cardPlans?: import('./managed-finance.js').PlannedCardBill[];
   month: string;
   contribution: number | null;
@@ -298,9 +299,7 @@ export interface GoalsBackup {
 
 export const PLANNING_READS = Symbol('PLANNING_READS');
 export interface PlanningReads {
-  summary(
-    month: string,
-  ): Promise<{
+  summary(month: string): Promise<{
     lines: {
       categoryId: string | null;
       name: string;

@@ -1211,3 +1211,25 @@ it('estimates historical opening, then applies and clears a monthly override wit
     expect((await planning.saveOpening('2026-12', null)).opening).toEqual(automatic.opening);
   });
 });
+
+it('disables a category for one month while retaining its amount for reactivation', async () => {
+  await db.forUser(db.user, async () => {
+    const previous = await planning.save('2027-01', input());
+    const disabled = await planning.save('2027-02', {
+      ...input(),
+      disabledCategoryIds: [expense],
+    });
+    expect(disabled.lines.find((line) => line.categoryId === expense)).toMatchObject({
+      disabled: true,
+      planned: null,
+      savedPlanned: 30000,
+    });
+    expect(disabled.totals.plannedExpense).toBe(0);
+    expect((await planning.summary('2027-01')).totals).toEqual(previous.totals);
+    const active = await planning.save('2027-02', {
+      ...input(disabled.version),
+      disabledCategoryIds: [],
+    });
+    expect(active.totals.plannedExpense).toBe(30000);
+  });
+});

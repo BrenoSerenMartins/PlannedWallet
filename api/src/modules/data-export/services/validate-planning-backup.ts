@@ -68,6 +68,13 @@ export function validatePlanningBackup(
           return fail();
       }
     }
+    if (
+      plan.disabledCategoryIds !== undefined &&
+      (!Array.isArray(plan.disabledCategoryIds) ||
+        plan.disabledCategoryIds.length > 2000 ||
+        !plan.disabledCategoryIds.every((id: string) => categoryIds.has(id)))
+    )
+      return fail();
     const seen = new Set<string>();
     for (const line of plan.lines) {
       if (!line || typeof line !== 'object') return fail();

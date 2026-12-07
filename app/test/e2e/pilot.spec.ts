@@ -428,6 +428,10 @@ for (const width of [360, 1440])
     );
     await page.getByRole('button', { name: 'Mais ações do planejamento', exact: true }).click();
     await page.getByRole('button', { name: 'Editar planejamento', exact: true }).click();
+    const editGroup = page.locator('.plan-edit-group').filter({
+      has: page.getByLabel('Previsto · Alimentação'),
+    });
+    await editGroup.locator(':scope > summary').click();
     await fillControl(page.getByLabel('Previsto · Alimentação'), '600,00');
     await fillControl(page.getByLabel('Notas do mês'), 'Notas preservadas');
     await page.getByRole('button', { name: 'Salvar planejamento', exact: true }).click();

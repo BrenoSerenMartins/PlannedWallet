@@ -46,6 +46,13 @@ export class PlanningCardBillDto {
   @ApiProperty({ type: Boolean }) automatic!: boolean;
 }
 export class SaveMonthlyPlanDto {
+  @ApiPropertyOptional({ type: [String] })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(2000)
+  @IsUUID(undefined, { each: true })
+  disabledCategoryIds?: string[];
+
   @ApiPropertyOptional({ type: [PlannedCardBillDto] })
   @IsOptional()
   @IsArray()
@@ -73,6 +80,8 @@ export class CopyMonthlyPlanDto {
   @ApiProperty({ type: Number }) @IsInt() @Min(1) sourceVersion!: number;
 }
 export class PlanningLineResourceDto {
+  @ApiPropertyOptional({ type: Boolean }) disabled?: boolean;
+  @ApiPropertyOptional({ type: Number, nullable: true }) savedPlanned?: number | null;
   @ApiProperty({ type: String, nullable: true }) groupId!: string | null;
   @ApiProperty({ type: String, nullable: true }) groupName!: string | null;
   @ApiProperty({ type: Number, nullable: true }) difference!: number | null;

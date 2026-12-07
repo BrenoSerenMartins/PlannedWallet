@@ -163,13 +163,22 @@ export class PlanningService implements PlanningBackup {
     await this.repository.lock(month);
     requireVersion((await this.repository.find(month))?.version ?? 0, input.version);
     await this.validateLines(input.lines);
-    const cardPlans = input.cardPlans ?? (await this.repository.find(month))?.cardPlans ?? [];
+    const saved = await this.repository.find(month);
+    const cardPlans = input.cardPlans ?? saved?.cardPlans ?? [];
+    const disabledCategoryIds = [
+      ...new Set(input.disabledCategoryIds ?? saved?.disabledCategoryIds ?? []),
+    ];
+    if (input.disabledCategoryIds)
+      await this.validateLines(
+        disabledCategoryIds.map((categoryId) => ({ categoryId, amount: 0 })),
+      );
     await this.validateCardPlans(month, cardPlans);
     await this.repository.save({
       month,
       notes: input.notes,
       contribution: input.contribution ?? null,
       lines: input.lines,
+      disabledCategoryIds,
       cardPlans,
     });
     return this.summary(month);
@@ -214,6 +223,7 @@ export class PlanningService implements PlanningBackup {
       notes: target?.notes ?? '',
       contribution: source.contribution,
       lines: source.lines,
+      disabledCategoryIds: source.disabledCategoryIds,
       cardPlans: (source.cardPlans ?? [])
         .filter((p) => p.billMonth === previous)
         .map((p) => ({ ...p, billMonth: month, planned: null })),
@@ -236,6 +246,7 @@ export class PlanningService implements PlanningBackup {
         );
       await this.repository.save({
         ...plan,
+        disabledCategoryIds: plan.disabledCategoryIds?.map((id) => categories.get(id)!),
         cardPlans: (plan.cardPlans ?? []).map((p) => ({
           ...p,
           accountId: accounts.get(p.accountId)!,

@@ -6492,6 +6492,13 @@
       "PlanningLineResourceDto": {
         "type": "object",
         "properties": {
+          "disabled": {
+            "type": "boolean"
+          },
+          "savedPlanned": {
+            "type": "number",
+            "nullable": true
+          },
           "groupId": {
             "type": "string",
             "nullable": true
@@ -6683,6 +6690,12 @@
       "SaveMonthlyPlanDto": {
         "type": "object",
         "properties": {
+          "disabledCategoryIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "cardPlans": {
             "type": "array",
             "items": {

@@ -2702,6 +2702,8 @@ export interface components {
       benefitCreditMonth: 'received' | 'following';
     };
     PlanningLineResourceDto: {
+      disabled?: boolean;
+      savedPlanned?: number | null;
       groupId: string | null;
       groupName: string | null;
       difference: number | null;
@@ -2749,6 +2751,7 @@ export interface components {
       amount: number;
     };
     SaveMonthlyPlanDto: {
+      disabledCategoryIds?: string[];
       cardPlans?: components['schemas']['PlannedCardBillDto'][];
       version: number;
       contribution: number | null;

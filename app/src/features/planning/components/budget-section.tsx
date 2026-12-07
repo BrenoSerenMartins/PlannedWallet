@@ -14,7 +14,7 @@ export function BudgetSection({
 }) {
   const visibleLines = lines.filter(
     (line) =>
-      !line.archived ||
+      (!line.archived && !line.disabled) ||
       line.actual !== 0 ||
       line.transactionCount > 0 ||
       (line.planned !== null && line.planned !== 0),

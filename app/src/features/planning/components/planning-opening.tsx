@@ -17,10 +17,12 @@ export function PlanningOpening({
   month,
   opening,
   totals,
+  projectedResult,
 }: {
   month: string;
   opening: NonNullable<MonthlyPlan['opening']>;
   totals: MonthlyPlan['totals'];
+  projectedResult: number | null;
 }) {
   const client = useQueryClient();
   const [open, setOpen] = useState(false);
@@ -78,15 +80,7 @@ export function PlanningOpening({
             <dd>{opening.amount === null ? 'Indisponível' : money(opening.amount)}</dd>
           </div>
           <div>
-            <dt>
-              Resultado do mês
-              {totals.resultDifference !== null && (
-                <small>
-                  {totals.resultDifference > 0 ? '+' : ''}
-                  {money(totals.resultDifference)} vs. previsto
-                </small>
-              )}
-            </dt>
+            <dt>Resultado realizado no mês</dt>
             <dd>{money(totals.actualResult)}</dd>
           </div>
           {otherMovements !== null && otherMovements !== 0 && (
@@ -98,9 +92,17 @@ export function PlanningOpening({
             </div>
           )}
           <div>
-            <dt>Disponível no planejamento</dt>
+            <dt>Disponível pelos fluxos registrados</dt>
             <dd>{opening.available === null ? 'Indisponível' : money(opening.available)}</dd>
           </div>
+          {projectedResult !== null && (
+            <div>
+              <dt>
+                Resultado projetado <small>Somado ao saldo trazido para estimar o fechamento</small>
+              </dt>
+              <dd>{money(projectedResult)}</dd>
+            </div>
+          )}
         </dl>
         {editing ? (
           <form

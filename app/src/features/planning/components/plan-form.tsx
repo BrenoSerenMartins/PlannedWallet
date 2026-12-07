@@ -1,3 +1,4 @@
+import { PlanCategoryFields } from './plan-category-fields';
 import { useState, type FormEvent } from 'react';
 import type { MonthlyPlan } from '../../../shared/api/resources';
 import type { components } from '../../../shared/api/generated';
@@ -16,8 +17,19 @@ export function PlanForm({
 }) {
   const [amounts, setAmounts] = useState<Record<string, string>>(() =>
     Object.fromEntries(
-      plan.lines.filter((l) => l.categoryId).map((l) => [l.categoryId!, inputAmount(l.planned)]),
+      plan.lines
+        .filter((l) => l.categoryId)
+        .map((l) => [l.categoryId!, inputAmount(l.savedPlanned ?? l.planned)]),
     ),
+  );
+  const [creating, setCreating] = useState(false);
+  const [disabled, setDisabled] = useState(
+    () =>
+      new Set(
+        plan.lines
+          .filter((line) => line.disabled && line.categoryId)
+          .map((line) => line.categoryId!),
+      ),
   );
   const [billAmounts, setBillAmounts] = useState<Record<string, string>>(() =>
     Object.fromEntries(
@@ -55,6 +67,7 @@ export function PlanForm({
   const [error, setError] = useState('');
   async function submit(event: FormEvent) {
     event.preventDefault();
+    if (creating || busy) return;
     setBusy(true);
     setError('');
     try {
@@ -63,6 +76,7 @@ export function PlanForm({
         .map(([categoryId, value]) => ({ categoryId, amount: parseMoney(value) }));
       await onSave({
         version: plan.version,
+        disabledCategoryIds: [...disabled],
         cardPlans: cardPlans.map((p) => {
           const value = billAmounts[`${p.accountId}:${p.billMonth}`] ?? '';
           return { ...p, planned: value.trim() ? parseMoney(value) : null };
@@ -100,14 +114,23 @@ export function PlanForm({
         Valores em reais. Deixe em branco o que ainda não definiu; use 0,00 para um orçamento zero.
         Salvar não cria movimentações.
       </p>
-      {(['income', 'expense'] as const).map((type) => (
-        <fieldset className="plan-fields" key={type}>
-          <legend>{type === 'income' ? 'Receitas previstas' : 'Despesas previstas'}</legend>
-          {plan.lines
-            .filter((line) => line.categoryId && !line.archived && line.type === type)
-            .map(categoryField)}
-        </fieldset>
-      ))}
+      <PlanCategoryFields
+        lines={plan.lines}
+        amounts={amounts}
+        disabled={disabled}
+        onAmount={(id, value) => setAmounts((previous) => ({ ...previous, [id]: value }))}
+        onToggle={(ids, inactive) =>
+          setDisabled((previous) => {
+            const next = new Set(previous);
+            for (const id of ids) {
+              if (inactive) next.add(id);
+              else next.delete(id);
+            }
+            return next;
+          })
+        }
+        onCreating={setCreating}
+      />
       {!!plan.cardBills?.length && (
         <fieldset className="plan-fields plan-card-choices">
           <legend>Faturas que vou pagar neste mês</legend>
@@ -195,7 +218,7 @@ export function PlanForm({
       )}
       <div className="form-actions">
         {' '}
-        <Button disabled={busy || !navigator.onLine}>
+        <Button disabled={busy || creating || !navigator.onLine}>
           {busy ? 'Salvando…' : 'Salvar planejamento'}
         </Button>
       </div>

@@ -15,11 +15,15 @@ export function planningSummary(
   categories: CategoryResource[],
   actuals: PlanningActual[],
 ): MonthlyPlanResourceDto {
+  const disabledIds = new Set(plan?.disabledCategoryIds);
   const lines: PlanningLineResourceDto[] = categories.map((c) => {
     const actual = actuals.find((a) => a.categoryId === c.id && a.type === c.type);
-    const planned = plan?.lines.find((l) => l.categoryId === c.id)?.amount ?? null;
+    const savedPlanned = plan?.lines.find((l) => l.categoryId === c.id)?.amount ?? null;
+    const disabled = disabledIds.has(c.id);
+    const planned = disabled ? null : savedPlanned;
     const amount = actual ? exactAmount(Math.abs(actual.amount)) : 0;
     return {
+      ...(disabled ? { disabled, savedPlanned } : {}),
       difference:
         planned === null
           ? null

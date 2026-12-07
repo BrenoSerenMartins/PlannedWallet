@@ -32,13 +32,15 @@ export function PlanningSummary({
   const remainingBills = (plan.cardBills ?? [])
     .filter((bill) => bill.included)
     .reduce((amount, bill) => amount + bill.remaining, 0);
-  const projected = closedMonth
+  const projectedResult = closedMonth
     ? t.actualResult
     : t.plannedResult === null
       ? null
       : t.actualResult + remainingBudget - remainingBills;
-  const projectedDifference =
-    projected === null || t.plannedResult === null ? null : projected - t.plannedResult;
+  const opening = plan.opening?.amount;
+  const projectedBalance =
+    opening == null || projectedResult === null ? null : opening + projectedResult;
+  const headline = closedMonth ? 'Saldo no fechamento' : 'Saldo projetado no fim do mês';
   const incomeProgress =
     t.plannedIncome && t.plannedIncome > 0
       ? Math.min(100, Math.max(0, (t.actualIncome / t.plannedIncome) * 100))
@@ -47,17 +49,12 @@ export function PlanningSummary({
     t.plannedExpense && t.plannedExpense > 0
       ? Math.min(100, Math.max(0, (t.actualExpense / t.plannedExpense) * 100))
       : 0;
-  const resultProgress =
-    t.actualIncome > 0 ? Math.min(100, Math.max(0, (t.actualExpense / t.actualIncome) * 100)) : 0;
   return (
     <>
       <section className="planning-metrics" aria-label="Resumo do planejamento">
-        <article
-          className="planning-metric metric-result bento-hero-gold"
-          aria-label="Resultado do mês"
-        >
+        <article className="planning-metric metric-result bento-hero-gold" aria-label={headline}>
           <div className="planning-result-topline">
-            <span>Projetado para o fim do mês</span>
+            <span>{headline}</span>
             <div className="planning-hero-controls">
               <div className="future-month-navigation" aria-label="Navegar entre meses">
                 <button
@@ -95,22 +92,24 @@ export function PlanningSummary({
             </div>
           </div>
           <div className="planning-result-mainline">
-            <strong className="planning-result-value">{display(projected)}</strong>
-            {projectedDifference !== null && (
-              <span
-                className={`planning-result-difference ${projectedDifference >= 0 ? 'positive-text' : 'negative-text'}`}
-              >
-                {projectedDifference > 0 ? '+' : ''}
-                {money(projectedDifference)} vs. planejado
-              </span>
-            )}
+            <strong className="planning-result-value">{display(projectedBalance)}</strong>
           </div>
           <div className="planning-result-footer">
             <div className="planning-result-footer-row">
-              <span>Realizado {money(t.actualResult)}</span>
+              <span>Saldo trazido {display(opening ?? null)}</span>
+              <span>
+                {closedMonth ? 'Resultado do mês' : 'Resultado projetado'}{' '}
+                {display(projectedResult)}
+              </span>
               <span>Planejado {display(t.plannedResult)}</span>
               {plan.opening ? (
-                <PlanningOpening key={month} month={month} opening={plan.opening} totals={t} />
+                <PlanningOpening
+                  key={month}
+                  month={month}
+                  opening={plan.opening}
+                  totals={t}
+                  projectedResult={projectedResult}
+                />
               ) : (
                 !!plan.budget?.accounts.length && (
                   <Link to="/accounts" className="planning-balance-link">
@@ -119,13 +118,6 @@ export function PlanningSummary({
                   </Link>
                 )
               )}
-            </div>
-            <div
-              className="planning-result-meter"
-              role="img"
-              aria-label={`Despesas realizadas equivalem a ${Math.round(resultProgress)}% das receitas realizadas`}
-            >
-              <span style={{ width: `${resultProgress}%` }} />
             </div>
           </div>
         </article>

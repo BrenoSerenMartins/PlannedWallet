@@ -24,7 +24,7 @@ import { AuthenticatedUserGuard, type AuthenticatedRequest } from '../../../core
 import { DatabaseService } from '../../../core/database/index.js';
 import { validateInput } from '../../../core/http/index.js';
 import { dateOnly, requireUuid } from '../../../core/rest/index.js';
-import { TransactionDto, TransferDto } from '../dto/transaction.dto.js';
+import { TransactionDto, TransferDto, UpdateTransactionDto } from '../dto/transaction.dto.js';
 import { LedgerService } from '../services/ledger.service.js';
 @ApiTags('Transactions')
 @ApiBearerAuth()
@@ -82,14 +82,14 @@ export class LedgerController {
   }
   @Patch('transactions/:id')
   @ApiOkResponse({ type: TransactionResourceDto })
-  @ApiBody({ type: TransactionDto })
+  @ApiBody({ type: UpdateTransactionDto })
   async update(
     @Req() r: AuthenticatedRequest,
     @Param('id') id: string,
     @Headers('if-match') version: string,
     @Body() body: unknown,
   ) {
-    const dto = await validateInput(TransactionDto, body);
+    const dto = await validateInput(UpdateTransactionDto, body);
     return this.db.forUser(r.identity.id, () => this.ledger.update(requireUuid(id), dto, version));
   }
   @Post('transactions/:id/reversals') reverse(

@@ -2595,6 +2595,20 @@ export interface components {
       /** @enum {string} */
       transactionType: 'income' | 'expense';
     };
+    UpdateTransactionDto: {
+      categoryChoiceExplicit?: boolean;
+      counterpartyId?: string | null;
+      counterpartyName?: string;
+      rememberCategory?: boolean;
+      rememberCounterparty?: boolean;
+      accountId: string;
+      categoryId?: string;
+      transactionDate: string;
+      description: string;
+      amount: number;
+      /** @enum {string} */
+      transactionType: 'income' | 'expense' | 'transfer';
+    };
     BalanceAdjustmentDto: {
       expectedVersion?: number;
       targetBalance: number;
@@ -4675,7 +4689,7 @@ export interface operations {
     };
     requestBody: {
       content: {
-        'application/json': components['schemas']['TransactionDto'];
+        'application/json': components['schemas']['UpdateTransactionDto'];
       };
     };
     responses: {

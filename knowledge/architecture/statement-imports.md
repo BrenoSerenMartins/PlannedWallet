@@ -409,7 +409,7 @@ A local encrypted ZIP/OFX was verified with 109 movements. The provided encrypte
 
 Em Categorias, a bandeira de uma categoria de despesa permite definir o padrão do espaço inteiro. A troca mostra a categoria atual e a nova, e a API rejeita uma troca baseada num padrão desatualizado. O banco permite um padrão ativo por espaço e limpa a indicação ao arquivar a categoria.
 
-Novas despesas de extrato chegam à prévia preenchidas com a categoria do espaço, quando configurada. Esse padrão prevalece sobre a sugestão automática e o padrão da conta. A revisão ainda permite trocar ou limpar a categoria de cada item. Receitas, transferências, devoluções vinculadas, pagamentos de fatura e conciliações de movimentos existentes mantêm seus fluxos.
+Novas despesas de extrato usam a escolha explícita ou a categoria de uma regra aprendida. A categoria padrão do espaço preenche despesas sem categoria e tem prioridade sobre o padrão da conta. A revisão ainda permite trocar ou limpar a categoria de cada item. Receitas, transferências, devoluções vinculadas, pagamentos de fatura e conciliações de movimentos existentes mantêm seus fluxos.
 
 ### Fila de importação
 
@@ -424,3 +424,5 @@ O envio mostra barras separadas para transferência e processamento. O aviso de 
 O histórico da fila mostra o motivo retornado pelas validações e, nas falhas internas, a etapa em que o processamento parou. A referência da importação permite localizar o diagnóstico nos logs sem registrar o conteúdo do arquivo ou as credenciais. A prévia é salva antes de tentar confirmar automaticamente. Se uma regra de conciliação impedir a confirmação, o histórico mantém a prévia com o status de revisão e o motivo. O extrato vinculado à fila aparece uma vez no histórico.
 
 O leitor de faturas Inter reconhece, na seção de despesas, lançamentos com ou sem hífen separando a descrição do valor. Mantém a identificação da parcela quando a descrição continua depois de `(Parcela N de M)`.
+
+Saídas e entradas do Mercado Pago com “Reserva por gasto” ou “Reserva por gastos” entram como transferências sem categoria. Na edição de um movimento de extrato, a ação Movimentação neutra preserva conta e valor, sem criar uma contraparte, e remove o movimento dos totais de receitas e despesas.

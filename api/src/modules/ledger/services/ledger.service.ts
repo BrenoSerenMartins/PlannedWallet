@@ -528,6 +528,19 @@ export class LedgerService implements LedgerWrites, LedgerReads {
         throw new ConflictException('Uma transferência deve ser corrigida como um conjunto.');
       if (input.accountId !== current.accountId)
         throw new ConflictException('A conta de um lançamento não pode ser substituída.');
+      if (input.transactionType === 'transfer') {
+        if (current.sourceKind !== 'account_statement' || input.amount !== current.amount)
+          throw new UnprocessableEntityException(
+            'A movimentação neutra exige uma saída ou entrada de extrato com o valor original.',
+          );
+        input = {
+          ...input,
+          categoryId: null,
+          counterpartyId: null,
+          classificationRuleId: null,
+          categoryChoiceExplicit: true,
+        };
+      }
       const storeIds = new Set(
         (await this.repository.evidence(id))
           .map((source) => source.storeId)
@@ -541,6 +554,7 @@ export class LedgerService implements LedgerWrites, LedgerReads {
           counterpartyId:
             input.counterpartyId === undefined ? current.counterpartyId : input.counterpartyId,
           classificationRuleId:
+            input.transactionType !== 'transfer' &&
             input.categoryId === current.categoryId &&
             input.transactionType === current.transactionType &&
             (input.counterpartyId === undefined || input.counterpartyId === current.counterpartyId)

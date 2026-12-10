@@ -11,7 +11,7 @@ export function classifyMercadoPagoMovement(item: {
   description: string;
   amount: number;
 }): ImportEntry['transactionType'] {
-  if (/^(?:Dinheiro (?:reservado|retirado)|Reserva por gastos(?:\s|$))/i.test(item.description))
+  if (/^(?:Dinheiro (?:reservado|retirado)|Reserva por gastos?(?:\s|$))/i.test(item.description))
     return 'transfer';
   if (item.amount > 0) return 'income';
   if (item.amount < 0) return 'expense';

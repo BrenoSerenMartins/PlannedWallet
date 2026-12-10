@@ -41,6 +41,12 @@ export function TransactionForm({
         ? 'transfer'
         : 'expense'),
   );
+  const canMarkNeutral =
+    entry?.sourceKind === 'account_statement' &&
+    !entry.transferGroupId &&
+    !entry.managedKind &&
+    !entry.balanceAdjustment &&
+    !entry.refundOfId;
   const [account, setAccount] = useState(entry?.accountId ?? accounts[0]?.id ?? '');
   const selectedAccount = accounts.find((a) => a.id === account);
   const [destination, setDestination] = useState('');
@@ -83,7 +89,7 @@ export function TransactionForm({
           },
           selectedCard.version,
         );
-      } else if (kind === 'transfer')
+      } else if (kind === 'transfer' && !entry)
         await request('/transfers', {
           method: 'POST',
           headers: { 'Idempotency-Key': key },
@@ -101,13 +107,16 @@ export function TransactionForm({
           headers: entry ? { 'If-Match': String(entry.version) } : undefined,
           body: jsonBody({
             counterpartyId: agent === 'new' ? null : agent || (entry ? null : undefined),
-            counterpartyName: agent === 'new' ? agentName : undefined,
-            rememberCategory: remember && !!category && !!agent,
-            rememberCounterparty: rememberIdentity && !!agent,
+            counterpartyName: kind !== 'transfer' && agent === 'new' ? agentName : undefined,
+            rememberCategory: kind !== 'transfer' && remember && !!category && !!agent,
+            rememberCounterparty: kind !== 'transfer' && rememberIdentity && !!agent,
             accountId: account,
             description,
             transactionDate: date,
-            amount: kind === 'expense' ? -parsed : parsed,
+            amount:
+              kind === 'expense' || (kind === 'transfer' && entry && entry.amount < 0)
+                ? -parsed
+                : parsed,
             transactionType: kind,
             categoryId: !entry && !categoryTouched && !category ? undefined : category || null,
             categoryChoiceExplicit: categoryTouched || entry?.categoryChoiceExplicit,
@@ -146,25 +155,39 @@ export function TransactionForm({
   return (
     <form className="form-stack" onSubmit={save}>
       <div className="segmented" aria-label="Tipo de movimento">
-        {(['expense', 'income', ...(!entry ? ['transfer'] : [])] as const).map((type) => (
-          <button
-            type="button"
-            key={type}
-            className={kind === type ? 'selected' : ''}
-            onClick={() => {
-              setKind(type as typeof kind);
-              setCategory('');
-              setCategoryTouched(false);
-            }}
-          >
-            {type === 'expense' ? 'Despesa' : type === 'income' ? 'Receita' : 'Transferência'}
-          </button>
-        ))}
+        {(['expense', 'income', ...(!entry || canMarkNeutral ? ['transfer'] : [])] as const).map(
+          (type) => (
+            <button
+              type="button"
+              key={type}
+              className={kind === type ? 'selected' : ''}
+              onClick={() => {
+                setKind(type as typeof kind);
+                setCategory('');
+                setCategoryTouched(false);
+              }}
+            >
+              {type === 'expense'
+                ? 'Despesa'
+                : type === 'income'
+                  ? 'Receita'
+                  : entry
+                    ? 'Movimentação neutra'
+                    : 'Transferência'}
+            </button>
+          ),
+        )}
       </div>
       <div className="proportional-fields value-date-fields">
         <label>
           Valor (R$)
-          <MoneyField aria-label="Valor (R$)" required value={value} onValueChange={setValue} />
+          <MoneyField
+            aria-label="Valor (R$)"
+            required
+            value={value}
+            onValueChange={setValue}
+            disabled={!!entry && kind === 'transfer'}
+          />
         </label>
         <label>
           Data
@@ -183,7 +206,7 @@ export function TransactionForm({
       </label>
       <div className="proportional-fields two-fields">
         <label>
-          {kind === 'transfer' ? 'Conta de origem' : 'Conta'}
+          {kind === 'transfer' && !entry ? 'Conta de origem' : 'Conta'}
           <Select
             required
             value={account}
@@ -204,7 +227,7 @@ export function TransactionForm({
             ))}
           </Select>
         </label>
-        {kind === 'transfer' ? (
+        {kind === 'transfer' && !entry ? (
           <label>
             Conta de destino
             <Select
@@ -223,7 +246,7 @@ export function TransactionForm({
                 ))}
             </Select>
           </label>
-        ) : (
+        ) : kind !== 'transfer' ? (
           <label>
             Categoria
             <CategorySelect
@@ -239,7 +262,7 @@ export function TransactionForm({
               }}
             />
           </label>
-        )}
+        ) : null}
       </div>
       {!entry &&
         !categoryTouched &&

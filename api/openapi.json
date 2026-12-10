@@ -2100,7 +2100,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/TransactionDto"
+                "$ref": "#/components/schemas/UpdateTransactionDto"
               }
             }
           }
@@ -6087,6 +6087,47 @@
           "transactionType": {
             "type": "string",
             "enum": ["income", "expense"]
+          }
+        },
+        "required": ["accountId", "transactionDate", "description", "amount", "transactionType"]
+      },
+      "UpdateTransactionDto": {
+        "type": "object",
+        "properties": {
+          "categoryChoiceExplicit": {
+            "type": "boolean"
+          },
+          "counterpartyId": {
+            "type": "string",
+            "nullable": true
+          },
+          "counterpartyName": {
+            "type": "string"
+          },
+          "rememberCategory": {
+            "type": "boolean"
+          },
+          "rememberCounterparty": {
+            "type": "boolean"
+          },
+          "accountId": {
+            "type": "string"
+          },
+          "categoryId": {
+            "type": "string"
+          },
+          "transactionDate": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "number"
+          },
+          "transactionType": {
+            "type": "string",
+            "enum": ["income", "expense", "transfer"]
           }
         },
         "required": ["accountId", "transactionDate", "description", "amount", "transactionType"]

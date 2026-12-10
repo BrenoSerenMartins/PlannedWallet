@@ -228,40 +228,26 @@ export class ImportsService {
                 ? { categoryId: null, classificationRuleId: null }
                 : {}),
             };
-      if (
-        workspaceDefault &&
-        item.transactionType === 'expense' &&
-        item.action === 'create' &&
-        !item.categoryChoiceExplicit &&
-        !item.cardId &&
-        !item.refundOfId
-      ) {
-        return {
-          counterpartyId: null,
-          ...item,
-          ...recognized,
-          categoryId: workspaceDefault,
-          classificationRuleId: null,
-          categoryExplanation: 'Categoria padrão de gastos',
-        };
-      }
       const candidate =
         item.transactionType === 'income'
           ? account.defaultIncomeCategoryId
           : item.transactionType === 'expense'
             ? account.defaultExpenseCategoryId
             : null;
+      const accountDefault = activeCategories.some(
+        (c) => c.id === candidate && !c.archived && c.type === item.transactionType,
+      )
+        ? candidate
+        : null;
+      const spaceFallback =
+        item.transactionType === 'expense' && item.action === 'create' ? workspaceDefault : null;
       const fallback =
         !item.categoryChoiceExplicit &&
         !item.categoryId &&
         !recognized.categoryId &&
         !item.cardId &&
-        !item.refundOfId &&
-        candidate &&
-        activeCategories.some(
-          (c) => c.id === candidate && !c.archived && c.type === item.transactionType,
-        )
-          ? candidate
+        !item.refundOfId
+          ? (spaceFallback ?? accountDefault)
           : null;
       return {
         counterpartyId: null,
@@ -269,7 +255,12 @@ export class ImportsService {
         ...item,
         ...recognized,
         ...(fallback
-          ? { categoryId: fallback, categoryExplanation: 'Categoria padrão da conta' }
+          ? {
+              categoryId: fallback,
+              categoryExplanation: spaceFallback
+                ? 'Categoria padrão de gastos'
+                : 'Categoria padrão da conta',
+            }
           : {}),
       };
     });

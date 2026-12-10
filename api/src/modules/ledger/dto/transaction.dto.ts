@@ -11,7 +11,7 @@ import {
   Min,
   NotEquals,
 } from 'class-validator';
-import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional, OmitType } from '@nestjs/swagger';
 export class TransactionDto {
   @ApiPropertyOptional({ type: Boolean })
   @IsOptional()
@@ -38,6 +38,11 @@ export class TransactionDto {
   amount!: number;
   @ApiProperty({ enum: ['income', 'expense'] }) @IsIn(['income', 'expense']) transactionType!:
     'income' | 'expense';
+}
+export class UpdateTransactionDto extends OmitType(TransactionDto, ['transactionType'] as const) {
+  @ApiProperty({ enum: ['income', 'expense', 'transfer'] })
+  @IsIn(['income', 'expense', 'transfer'])
+  transactionType!: 'income' | 'expense' | 'transfer';
 }
 export class TransferDto {
   @ApiProperty({ type: String }) @IsUUID() fromAccountId!: string;

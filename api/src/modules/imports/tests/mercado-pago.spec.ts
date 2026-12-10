@@ -41,6 +41,8 @@ describe('Mercado Pago source contract', () => {
     expect(mapMercadoPago(statement)[0].transactionType).toBe('transfer');
     statement.items[0].description = 'Reserva por gastos Emergências';
     expect(mapMercadoPago(statement)[0].transactionType).toBe('transfer');
+    statement.items[0].description = 'Reserva por gasto Emergências';
+    expect(mapMercadoPago(statement)[0].transactionType).toBe('transfer');
   });
   it('refuses unrecognized or non-reconciling layouts', () => {
     expect(() => parseMercadoPagoPages([])).toThrow();

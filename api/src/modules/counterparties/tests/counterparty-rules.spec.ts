@@ -189,6 +189,49 @@ it('stores draft learning intent without effects and preserves it when reprocess
   expect(next.items[0]).toMatchObject({ categoryId: market.id });
   expect(next.items[0].classificationRuleId).toBeTruthy();
 });
+it('uses the workspace import default only when there is no explicit category or learned rule', async () => {
+  const bank = await account('Default fallback');
+  const learned = await category('Learned category');
+  const fallback = await category('Workspace fallback');
+  const person = await run(() => counterparties.create('Loja Mercado'));
+  await run(() =>
+    ledger.create({
+      ...movement(bank.id, 'Loja Mercado'),
+      sourceKind: 'account_statement',
+      counterpartyId: person.id,
+      categoryId: learned.id,
+      rememberCounterparty: true,
+      rememberCategory: true,
+    }),
+  );
+  await run(() => categories.setWorkspaceImportDefault(fallback.id, null));
+  try {
+    const draft = await statement(bank.id, 'learned-rule-fallback', 'Loja Mercado');
+    expect(draft.items[0]).toMatchObject({
+      counterpartyId: person.id,
+      categoryId: learned.id,
+      classificationRuleId: expect.any(String),
+    });
+    const cleared = await run(() =>
+      imports.review(
+        draft.id,
+        draft.items[0].id,
+        { selected: true, transactionType: 'expense', categoryId: null },
+        String(draft.version),
+      ),
+    );
+    expect(cleared.items[0]).toMatchObject({ categoryId: null, classificationRuleId: null });
+    const other = await account('Unrecognized fallback');
+    const unknown = await statement(other.id, 'workspace-default-fallback', 'Serviço desconhecido');
+    expect(unknown.items[0]).toMatchObject({
+      categoryId: fallback.id,
+      categoryExplanation: 'Categoria padrão de gastos',
+    });
+  } finally {
+    await run(() => categories.setWorkspaceImportDefault(null, fallback.id));
+  }
+});
+
 it('learns source-specific aliases only through proved statement/EDI links and skips generic event names', async () => {
   const a = await account('Sources'),
     market = await category('Sources category');

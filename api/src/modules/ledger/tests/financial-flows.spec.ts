@@ -761,6 +761,35 @@ it('creates encrypted daily groups and moves and removes their totals with the m
   }
 });
 
+it('keeps a reclassified statement reserve in the balance and removes it from expenses', async () => {
+  await db.forUser(db.user, async () => {
+    const input = {
+      accountId: first,
+      transactionDate: '2027-06-19',
+      description: 'Reserva por gasto Emergências',
+      amount: -20,
+      transactionType: 'expense' as const,
+      sourceKind: 'account_statement' as const,
+    };
+    const original = await ledger.create(input, true);
+    const balance = (await accounts.find(first)).balance;
+    const before = await ledger.summary('2027-06-01', '2027-07-01');
+    const updated = await ledger.update(
+      original.id,
+      { ...input, transactionType: 'transfer' },
+      String(original.version),
+    );
+    expect(updated).toMatchObject({
+      amount: -20,
+      categoryId: null,
+      transactionType: 'transfer',
+      transferGroupId: null,
+    });
+    expect((await accounts.find(first)).balance).toBe(balance);
+    expect((await ledger.summary('2027-06-01', '2027-07-01')).expense).toBe(before.expense - 20);
+  });
+});
+
 it('caps refunds against an encrypted active amount and preserves net expenses', async () => {
   const [workspace] = (
     await db.engine.query<{ id: string }>(

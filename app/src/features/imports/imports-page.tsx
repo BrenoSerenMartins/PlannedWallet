@@ -388,7 +388,7 @@ export function ImportsPage() {
           });
           cardId = created.id;
           setDestination(cardId);
-          await client.invalidateQueries({ queryKey: [session?.user.id, 'cards'] });
+          void client.invalidateQueries({ queryKey: [session?.user.id, 'cards'] });
         }
         const form = new FormData();
         form.set('billMonth', billMonth);
@@ -419,7 +419,7 @@ export function ImportsPage() {
           });
           accountId = created.id;
           setDestination(accountId);
-          await client.invalidateQueries({ queryKey: [session?.user.id, 'accounts'] });
+          void client.invalidateQueries({ queryKey: [session?.user.id, 'accounts'] });
         }
         await uploads.upload([selectedFile], accountId, { password: pdfPassword, cpf: pdfCpf });
       }
@@ -732,7 +732,7 @@ export function ImportsPage() {
                                     ),
                                   );
                                   notices.success('Fatura confirmada.', { device: true });
-                                  await client.invalidateQueries();
+                                  void client.invalidateQueries();
                                 } catch (cause) {
                                   setDetectError(
                                     cause instanceof Error
@@ -1131,7 +1131,7 @@ export function ImportsPage() {
                                 await request(`/imports/jobs/${failure.id}/retry`, {
                                   method: 'POST',
                                 });
-                                await jobs.refetch();
+                                void jobs.refetch();
                               } catch (cause) {
                                 notices.error(
                                   cause instanceof Error

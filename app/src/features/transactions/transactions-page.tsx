@@ -42,7 +42,7 @@ export function TransactionsPage() {
   const [params, setParams] = useSearchParams();
   const client = useQueryClient();
   const [open, setOpen] = useState(params.has('new'));
-  const [selected, setSelected] = useState<Transaction>();
+  const [selectedEntry, setSelected] = useState<Transaction>();
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [customPeriod, setCustomPeriod] = useState(false);
   const fromInput = useRef<HTMLInputElement>(null);
@@ -120,13 +120,14 @@ export function TransactionsPage() {
     }
   }, [params]);
   const transactionId = params.get('transaction');
+  const selected = selectedEntry?.id === transactionId ? selectedEntry : undefined;
   const requestedTransaction = useQuery({
     queryKey: [session?.user.id, 'transaction', transactionId],
     enabled: !!transactionId,
     queryFn: () => request<Transaction>(`/transactions/${transactionId}`),
   });
   useEffect(() => {
-    if (requestedTransaction.data && transactionId) {
+    if (transactionId && requestedTransaction.data?.id === transactionId) {
       setSelected(requestedTransaction.data);
       setOpen(true);
     }
@@ -436,7 +437,7 @@ export function TransactionsPage() {
                 accounts={accounts.data ?? []}
                 categories={categories.data ?? []}
                 onOpen={(item) => {
-                  setSelected(undefined);
+                  setSelected(item);
                   const next = new URLSearchParams(params);
                   next.set('transaction', item.id);
                   next.delete('new');
@@ -548,10 +549,10 @@ export function TransactionsPage() {
             </div>
           </div>
         )}
-        {selected && <TransactionSources transactionId={selected.id} />}
-        {transactionId && requestedTransaction.isPending ? (
+        {selected && <TransactionSources key={selected.id} transactionId={selected.id} />}
+        {transactionId && selected?.id !== transactionId && requestedTransaction.isPending ? (
           <Loading layout="list" />
-        ) : requestedTransaction.isError ? (
+        ) : selected?.id !== transactionId && requestedTransaction.isError ? (
           <ErrorState
             error={requestedTransaction.error}
             retry={() => void requestedTransaction.refetch()}

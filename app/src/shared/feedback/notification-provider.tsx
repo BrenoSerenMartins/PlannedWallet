@@ -66,7 +66,9 @@ export function useNotifications(scope: 'workspace' | 'session' = 'workspace') {
       dismiss: (id: string) => {
         if (valid()) dismiss(id);
       },
-      readAll,
+      readAll: () => {
+        if (valid()) readAll();
+      },
       clear,
     };
   }, [success, info, warning, error, dismiss, readAll, clear, epoch, currentEpoch, scope]);

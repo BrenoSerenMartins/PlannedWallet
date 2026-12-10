@@ -134,6 +134,7 @@ export function Modal({
   children,
   onCloseAutoFocus,
   variant = 'dialog',
+  size = 'default',
 }: {
   open: boolean;
   onOpenChange: (v: boolean) => void;
@@ -142,6 +143,7 @@ export function Modal({
   children: ReactNode;
   onCloseAutoFocus?: (event: Event) => void;
   variant?: 'dialog' | 'detail';
+  size?: 'default' | 'wide';
 }) {
   const previousFocus = useRef<HTMLElement | null>(null);
   const [viewport, setViewport] = useState<{ height: number; top: number }>();
@@ -177,6 +179,7 @@ export function Modal({
             }
           }}
           {...(!description ? { 'aria-describedby': undefined } : {})}
+          data-size={size}
           className={`dialog-content ${variant === 'detail' ? 'dialog-detail' : ''}`}
           onOpenAutoFocus={() => {
             previousFocus.current =
@@ -203,7 +206,7 @@ export function Modal({
               </Dialog.Close>
             </Tooltip>
           </div>
-          {children}
+          <div className="dialog-body">{children}</div>
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>

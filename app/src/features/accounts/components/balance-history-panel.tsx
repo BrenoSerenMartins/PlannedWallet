@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import type { Account, BalanceHistory } from '../../../shared/api/resources';
 import { request } from '../../../shared/api/client';
 import { money } from '../../../shared/formatting/money';
-import { EmptyState, Button, ErrorState, Loading } from '../../../shared/ui/primitives';
+import { EmptyState, Button, ErrorState } from '../../../shared/ui/primitives';
 const labels: Record<string, string> = {
   manual: 'Conferência manual',
   statement: 'Base identificada no extrato',
@@ -11,6 +11,13 @@ const labels: Record<string, string> = {
   undo: 'Correção desfeita',
   legacy_conversion: 'Correções antigas preservadas',
 };
+export function balanceHistoryQuery(accountId: string) {
+  return {
+    queryKey: ['balance-history', accountId],
+    queryFn: () => request<BalanceHistory[]>(`/accounts/${accountId}/balance-history`),
+    staleTime: 30_000,
+  };
+}
 export function BalanceHistoryPanel({
   account,
   onChanged,
@@ -18,10 +25,7 @@ export function BalanceHistoryPanel({
   account: Account;
   onChanged: () => void;
 }) {
-  const history = useQuery({
-    queryKey: ['balance-history', account.id],
-    queryFn: () => request<BalanceHistory[]>(`/accounts/${account.id}/balance-history`),
-  });
+  const history = useQuery(balanceHistoryQuery(account.id));
   const [busy, setBusy] = useState(false),
     [error, setError] = useState('');
   async function undo(id: string) {
@@ -45,8 +49,14 @@ export function BalanceHistoryPanel({
       setBusy(false);
     }
   }
-  if (history.isPending) return <Loading />;
-  if (history.isError) return <ErrorState error={history.error} />;
+  if (!history.data && history.isError)
+    return <ErrorState error={history.error} retry={() => void history.refetch()} />;
+  if (!history.data)
+    return (
+      <p className="field-help" role="status">
+        Buscando histórico…
+      </p>
+    );
   return (
     <div className="form-stack balance-history">
       <p>

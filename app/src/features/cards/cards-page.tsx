@@ -488,16 +488,21 @@ export function CardsPage() {
                       <>
                         <div className="card-bill-stats">
                           <div>
-                            <span>Total da fatura {billTotalAction}</span>
+                            <span className="card-bill-stat-label">
+                              <span>Total da fatura</span>
+                              {billTotalAction}
+                            </span>
                             <strong>{value(bill.total)}</strong>
                           </div>
                           <div>
-                            <span>Pagamentos</span>
+                            <span className="card-bill-stat-label">
+                              <span>Pagamentos</span>
+                            </span>
                             <strong>{value(bill.paid)}</strong>
                           </div>
                           <div>
-                            <span>
-                              Créditos aplicados
+                            <span className="card-bill-stat-label">
+                              <span>Créditos aplicados</span>
                               <HelpTip
                                 label="Créditos aplicados na fatura"
                                 text="Créditos de devoluções ou de outras faturas podem abater esta cobrança. O valor aplicado já está considerado no saldo a pagar."
@@ -506,7 +511,9 @@ export function CardsPage() {
                             <strong>{value(bill.creditApplied)}</strong>
                           </div>
                           <div>
-                            <span>A pagar</span>
+                            <span className="card-bill-stat-label">
+                              <span>A pagar</span>
+                            </span>
                             <strong className={bill.remaining > 0 ? 'negative' : ''}>
                               {value(bill.remaining)}
                             </strong>

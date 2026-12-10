@@ -3312,6 +3312,18 @@ for (const width of [320, 390, 768, 1440])
       page.getByRole('heading', { name: 'Cartões e faturas', exact: true }),
     ).toBeVisible();
     await expect(page.locator('.credit-card-frame').first()).toContainText('R$ 120,00');
+    const billStats = page.locator('.card-bill-stats');
+    const credits = billStats.getByText('Créditos aplicados', { exact: true });
+    const help = billStats.getByRole('button', { name: 'Ajuda: Créditos aplicados na fatura' });
+    await expect(help).toBeVisible();
+    const [labelBox, helpBox] = await Promise.all([credits.boundingBox(), help.boundingBox()]);
+    expect(helpBox!.x).toBeGreaterThanOrEqual(labelBox!.x + labelBox!.width);
+    const values = await billStats
+      .locator('strong')
+      .evaluateAll((elements) => elements.map((element) => element.getBoundingClientRect().top));
+    expect(Math.abs(values[0] - values[1])).toBeLessThan(1);
+    expect(Math.abs(values[2] - values[3])).toBeLessThan(1);
+
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
       true,
     );
@@ -3955,6 +3967,10 @@ for (const width of [390, 1440])
       readAt: null as string | null,
     };
     let dismissed = false;
+    let releaseRead!: () => void;
+    const readResponse = new Promise<void>((resolve) => {
+      releaseRead = resolve;
+    });
     await page.route('**/v1/alerts/sync', (route) =>
       route.fulfill({
         json: {
@@ -3970,9 +3986,11 @@ for (const width of [390, 1440])
         },
       }),
     );
-    await page.route(`**/v1/alerts/${alert.id}`, (route) => {
-      if (route.request().postDataJSON().action === 'read') alert.readAt = alert.createdAt;
-      else dismissed = true;
+    await page.route(`**/v1/alerts/${alert.id}`, async (route) => {
+      if (route.request().postDataJSON().action === 'read') {
+        await readResponse;
+        alert.readAt = alert.createdAt;
+      } else dismissed = true;
       return route.fulfill({ json: {} });
     });
     await page.goto('/');
@@ -3984,11 +4002,106 @@ for (const width of [390, 1440])
     await expectNoHorizontalOverflow(page);
     await dialog.getByRole('button', { name: 'Marcar como lido' }).click();
     await expect(dialog.getByRole('button', { name: 'Marcar como lido' })).toHaveCount(0);
+    releaseRead();
     await dialog.getByRole('button', { name: 'Dispensar alerta' }).click();
     await expect(dialog.getByText('Nenhuma notificação', { exact: true })).toBeVisible();
     await dialog.getByText('Preferências de alertas', { exact: true }).click();
     await expect(dialog.getByRole('button', { name: 'Salvar preferências' })).toBeVisible();
   });
+test('marks all financial alerts in one request and keeps individual controls usable', async ({
+  page,
+}) => {
+  await signedIn(page);
+  let release!: () => void;
+  const barrier = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const items = ['Alerta da fatura', 'Alerta do orçamento'].map((title, index) => ({
+    id: `alert-${index}`,
+    title,
+    kind: 'bill',
+    href: '/cards',
+    createdAt: '2026-12-07T12:00:00Z',
+    readAt: null,
+  }));
+  await page.route('**/v1/alerts/sync', (route) =>
+    route.fulfill({
+      json: {
+        items,
+        preferences: {
+          dueDays: 3,
+          budgetPercent: 80,
+          bills: true,
+          budgets: true,
+          negativeBalance: true,
+          goals: true,
+        },
+      },
+    }),
+  );
+  await page.route('**/v1/alerts/read-all', async (route) => {
+    expect(route.request().method()).toBe('PATCH');
+    await barrier;
+    await route.fulfill({ json: { status: 'updated' } });
+  });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Abrir notificações', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Notificações', exact: true });
+  await dialog.getByRole('button', { name: 'Marcar todas como lidas' }).click();
+  await expect(dialog.getByRole('button', { name: 'Marcando…' })).toBeDisabled();
+  await expect(dialog.getByRole('link', { name: 'Ver detalhes' }).first()).toBeEnabled();
+  release();
+  await expect(dialog.getByRole('button', { name: 'Marcar como lido', exact: true })).toHaveCount(
+    0,
+  );
+  await expect(dialog.getByText(items[0].title)).toBeVisible();
+});
+
+test('restores a dismissed financial alert when the background write fails', async ({ page }) => {
+  await signedIn(page);
+  const alert = {
+    id: 'failing-alert',
+    title: 'Fatura próxima',
+    kind: 'bill',
+    href: '/cards',
+    createdAt: '2026-12-07T12:00:00Z',
+    readAt: null,
+  };
+  await page.route('**/v1/alerts/sync', (route) =>
+    route.fulfill({
+      json: {
+        items: [alert],
+        preferences: {
+          dueDays: 3,
+          budgetPercent: 80,
+          bills: true,
+          budgets: true,
+          negativeBalance: true,
+          goals: true,
+        },
+      },
+    }),
+  );
+  let release!: () => void;
+  const barrier = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(`**/v1/alerts/${alert.id}`, async (route) => {
+    await barrier;
+    await route.fulfill({ status: 503, json: {} });
+  });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Abrir notificações', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Notificações', exact: true });
+  await dialog.getByRole('button', { name: 'Dispensar alerta' }).click();
+  await expect(dialog.getByText(alert.title)).toHaveCount(0);
+  release();
+  await expect(dialog.getByText(alert.title)).toBeVisible();
+  await expect(page.locator('.notification-viewport')).toContainText(
+    'Não foi possível dispensar o alerta.',
+  );
+});
+
 test('notification timeout pauses while reading and dismissed feedback remains in session history', async ({
   page,
 }) => {
@@ -4217,9 +4330,14 @@ for (const width of [390, 1440])
   test(`movement columns and detail navigation remain readable at ${width}px`, async ({ page }) => {
     await signedIn(page);
     await page.setViewportSize({ width, height: 1000 });
-    await page.route(`**/v1/transactions/${transaction.id}`, (route) =>
-      route.fulfill({ json: transaction }),
-    );
+    let releaseDetails!: () => void;
+    const detailsResponse = new Promise<void>((resolve) => {
+      releaseDetails = resolve;
+    });
+    await page.route(`**/v1/transactions/${transaction.id}`, async (route) => {
+      await detailsResponse;
+      await route.fulfill({ json: transaction });
+    });
     await page.goto('/transactions?from=2026-10-01&to=2026-10-31');
     const table = page.getByRole('table', { name: /Movimentos registrados/ });
     await expect(page.locator('.movements-workbench')).toHaveCSS(
@@ -4242,6 +4360,7 @@ for (const width of [390, 1440])
       page.getByLabel('Descrição', { exact: true }),
       transaction.description,
     );
+    releaseDetails();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
       true,
     );
@@ -5835,5 +5954,44 @@ for (const width of [390, 1440])
     const review = page.locator('article').filter({ hasText: 'Fatura Inter.pdf' });
     await expect(review.getByText('Confira os ajustes no total.')).toBeVisible();
     await expect(review.getByRole('link', { name: 'Revisar', exact: true })).toBeVisible();
+    await expectNoHorizontalOverflow(page);
+  });
+
+for (const width of [390, 1440])
+  test(`planning dialog keeps its header and save action in view while scrolling at ${width}px`, async ({
+    page,
+  }) => {
+    await signedIn(page);
+    await page.setViewportSize({ width, height: 600 });
+    await page.goto('/planning?month=2026-11');
+    await page.getByRole('button', { name: 'Mais ações do planejamento', exact: true }).click();
+    await page.getByRole('button', { name: 'Preparar meu mês', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'Preparar planejamento', exact: true });
+    const header = dialog.getByRole('heading', { name: 'Preparar planejamento' });
+    const save = dialog.getByRole('button', { name: 'Salvar planejamento' });
+    const body = dialog.locator('.dialog-form-body');
+    await expect(body).toHaveCSS('scrollbar-width', 'thin');
+    if (width >= 1024) {
+      const sidebar = page.locator('.desktop-sidebar');
+      await expect(sidebar).toHaveCSS('scrollbar-width', 'none');
+      await expect(sidebar).toHaveCSS('overflow-y', 'auto');
+    }
+    await expect(header).toBeInViewport({ ratio: 1 });
+    await expect(save).toBeInViewport({ ratio: 1 });
+    const notes = dialog.getByLabel('Notas do mês');
+    await notes.scrollIntoViewIfNeeded();
+    await expect(notes).toBeInViewport({ ratio: 1 });
+    await expect(header).toBeInViewport({ ratio: 1 });
+    await expect(save).toBeInViewport({ ratio: 1 });
+    const sections = dialog.locator('.plan-editor-sections > fieldset');
+    const [income, expense] = await Promise.all([
+      sections.nth(0).boundingBox(),
+      sections.nth(1).boundingBox(),
+    ]);
+    expect(income).not.toBeNull();
+    expect(expense).not.toBeNull();
+    if (width >= 820) expect(expense!.x).toBeGreaterThan(income!.x + income!.width);
+    else expect(expense!.y).toBeGreaterThan(income!.y + income!.height);
+    await expect(body).toHaveCSS('overflow-y', 'auto');
     await expectNoHorizontalOverflow(page);
   });

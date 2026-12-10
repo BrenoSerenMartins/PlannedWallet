@@ -23,7 +23,7 @@ export function BenefitPlanningNotice({ plan, scope }: { plan: MonthlyPlan; scop
           benefitCreditMonth: account.benefitCreditMonth === 'following' ? 'received' : 'following',
         }),
       });
-      await client.invalidateQueries({
+      void client.invalidateQueries({
         predicate: (q) =>
           ['planning', 'accounts', 'dashboard', 'dashboard-history', 'transactions', 'recent'].some(
             (key) => q.queryKey.includes(key),

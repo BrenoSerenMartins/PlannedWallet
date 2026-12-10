@@ -124,6 +124,7 @@ function MonthlyBudgetPage() {
               open={dialog === 'edit'}
               onOpenChange={(open) => !open && setDialog(null)}
               title="Preparar planejamento"
+              size="wide"
             >
               {dialog === 'edit' && <PlanForm plan={plan} onSave={save} onSaved={saved} />}
             </Modal>

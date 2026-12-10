@@ -1,0 +1,121 @@
+:root[data-ui='bento'] body .dialog-content {
+  --dialog-gutter: clamp(16px, 3vw, 28px);
+  --dialog-content-inset: 16px;
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  overflow: hidden;
+  isolation: isolate;
+}
+
+:root[data-ui='bento'] body .dialog-content:not(.dialog-detail) {
+  width: min(100% - 32px, 34rem);
+  max-height: min(88dvh, 56rem);
+}
+
+:root[data-ui='bento'] body .dialog-content[data-size='wide']:not(.dialog-detail) {
+  width: min(100% - 48px, 56rem);
+}
+
+:root[data-ui='bento'] body .dialog-content .dialog-heading {
+  position: static;
+  flex: none;
+  align-items: flex-start;
+  gap: 16px;
+  margin: 0;
+  padding: 16px var(--dialog-gutter);
+  background: var(--bg-surface);
+}
+
+:root[data-ui='bento'] body .dialog-content .dialog-heading h2 {
+  margin: 0;
+  font-size: clamp(1.15rem, 2.5vw, 1.375rem);
+  font-weight: 650;
+  line-height: 1.3;
+}
+
+:root[data-ui='bento'] body .dialog-content .dialog-heading > .icon-button {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  margin: -5px -9px -5px 0;
+  border-radius: 12px;
+}
+
+.dialog-body,
+.dialog-form-body {
+  min-width: 0;
+  min-height: 0;
+  padding: var(--dialog-content-inset) var(--dialog-gutter);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-padding-block: 16px 80px;
+}
+
+:root[data-ui='bento'] body .dialog-content :is(input, select, textarea) {
+  scroll-margin-block: 6px;
+}
+
+:root[data-ui='bento'] body .dialog-content .form-actions {
+  bottom: calc(-1 * var(--dialog-content-inset));
+  margin: 8px calc(-1 * var(--dialog-gutter)) calc(-1 * var(--dialog-content-inset));
+  padding: 12px var(--dialog-gutter);
+  background: var(--bg-surface);
+}
+
+.dialog-body:has(> .dialog-form) {
+  display: flex;
+  padding: 0;
+  overflow: hidden;
+}
+
+.dialog-form {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+:root[data-ui='bento'] body .dialog-content .dialog-form > .form-actions {
+  position: static;
+  flex: none;
+  margin: 0;
+}
+
+@media (min-width: 601px) {
+  :root[data-ui='bento'] body .dialog-content .form-actions > .button {
+    width: auto;
+  }
+}
+
+@media (max-width: 600px) {
+  :root[data-ui='bento'] body .dialog-content {
+    border: 0;
+    border-radius: 0;
+  }
+
+  :root[data-ui='bento'] body .dialog-content:not(.dialog-detail),
+  :root[data-ui='bento'] body .dialog-content[data-size='wide']:not(.dialog-detail) {
+    width: 100%;
+    max-height: min(var(--dialog-height, 100dvh), 100dvh);
+  }
+
+  :root[data-ui='bento'] body .dialog-content .dialog-heading {
+    padding-top: calc(16px + env(safe-area-inset-top));
+  }
+
+  .dialog-body:not(:has(> .dialog-form)),
+  .dialog-form-body {
+    flex: 1;
+    padding-bottom: calc(var(--dialog-content-inset) + env(safe-area-inset-bottom));
+  }
+
+  :root[data-ui='bento'] body .dialog-content .form-actions {
+    bottom: calc(-1 * (var(--dialog-content-inset) + env(safe-area-inset-bottom)));
+    margin-bottom: calc(-1 * (var(--dialog-content-inset) + env(safe-area-inset-bottom)));
+    padding-bottom: calc(12px + env(safe-area-inset-bottom));
+  }
+}

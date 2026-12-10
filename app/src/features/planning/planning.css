@@ -889,3 +889,63 @@ button.planning-balance-link {
 .plan-edit-group > summary {
   overflow-wrap: anywhere;
 }
+
+.plan-editor-sections {
+  display: grid;
+  align-items: start;
+  gap: 20px;
+}
+
+.plan-editor-sections .plan-fields {
+  min-width: 0;
+  gap: 8px;
+}
+
+.plan-editor-sections .plan-fields legend {
+  margin-bottom: 8px;
+}
+
+.plan-editor-sections .inline-actions {
+  gap: 8px;
+}
+
+body .dialog-content .plan-edit-group {
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface-soft);
+}
+
+body .dialog-content .plan-edit-group > summary {
+  min-height: 44px;
+  padding: 8px 12px;
+}
+
+.plan-edit-group-values {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.plan-edit-group-values strong {
+  flex-shrink: 0;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+body .dialog-content .plan-edit-group[open] > .form-stack {
+  margin: 0;
+  padding: 10px 12px 12px;
+  border-top: 1px solid var(--border);
+  gap: 10px;
+}
+
+@media (min-width: 820px) {
+  .plan-editor-sections {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

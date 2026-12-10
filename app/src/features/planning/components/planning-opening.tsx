@@ -39,7 +39,7 @@ export function PlanningOpening({
         method: 'PUT',
         body: jsonBody({ amount: reset ? null : parseMoney(value) }),
       });
-      await client.invalidateQueries();
+      void client.invalidateQueries();
       setOpen(false);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Não foi possível salvar o saldo.');

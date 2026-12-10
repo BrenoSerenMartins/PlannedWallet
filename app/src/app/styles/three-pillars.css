@@ -431,11 +431,6 @@
     overflow: hidden auto;
     scroll-snap-type: y proximity;
     scroll-padding: 4px 0 12px;
-    scrollbar-width: thin;
-    scrollbar-gutter: stable;
-  }
-  :root[data-ui='bento'] body .page-content .cards-page .credit-selector::-webkit-scrollbar {
-    display: block;
   }
   :root[data-ui='bento'] body .page-content .cards-page .credit-card-frame {
     flex: 0 0 auto;
@@ -2016,14 +2011,23 @@
 }
 
 :root[data-ui='bento'] body .page-content .cards-page .card-bill-stats > div {
-  grid-template-rows: auto 1fr;
+  grid-template-rows: minmax(44px, auto) auto;
   align-content: start;
-  gap: 8px;
+  gap: 4px;
   text-align: left;
 }
-:root[data-ui='bento'] body .page-content .cards-page .card-bill-stats > div > span {
-  min-height: 24px;
+:root[data-ui='bento'] body .page-content .cards-page .card-bill-stats .card-bill-stat-label {
+  display: flex;
   align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.card-bill-stat-label > span {
+  min-width: 0;
+  line-height: 1.2;
+}
+.card-bill-stat-label > button {
+  flex-shrink: 0;
 }
 :root[data-ui='bento'] body .page-content .cards-page .card-bill-stats strong {
   align-self: start;
@@ -2049,7 +2053,7 @@
     font-variant-numeric: tabular-nums;
   }
 }
-@container bill-detail (min-width: 38rem) {
+@container bill-detail (min-width: 46rem) {
   :root[data-ui='bento'] body .page-content .cards-page .card-bill-stats {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
@@ -2068,16 +2072,9 @@
   }
   :root[data-ui='bento'] body .page-content .cards-page .card-bill-stats > div {
     padding: 10px;
-    grid-template-rows: minmax(36px, auto) auto;
   }
-  :root[data-ui='bento'] body .page-content .cards-page .card-bill-stats > div > span {
+  :root[data-ui='bento'] body .page-content .cards-page .card-bill-stat-label > span {
     font-size: 12px;
-    align-self: start;
-  }
-  :root[data-ui='bento'] body .page-content .cards-page .card-bill-stats .help-tip {
-    width: 24px;
-    height: 24px;
-    min-height: 24px;
   }
 }
 

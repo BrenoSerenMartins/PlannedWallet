@@ -14,6 +14,7 @@ export function AccountRecord({
   updateDisabled,
   onUpdate,
   onHistory,
+  onHistoryIntent,
   onCorrect,
   onEdit,
 }: {
@@ -22,6 +23,7 @@ export function AccountRecord({
   updateDisabled: boolean;
   onUpdate: () => void;
   onHistory: () => void;
+  onHistoryIntent: () => void;
   onCorrect: () => void;
   onEdit: () => void;
 }) {
@@ -80,7 +82,12 @@ export function AccountRecord({
           <summary>Referência e histórico</summary>
           <div>
             <BalanceReference account={a} />
-            <button className="text-button" onClick={onHistory}>
+            <button
+              className="text-button"
+              onClick={onHistory}
+              onPointerEnter={onHistoryIntent}
+              onFocus={onHistoryIntent}
+            >
               Histórico de saldo
             </button>
             {a.institution === 'mercado_pago' && (

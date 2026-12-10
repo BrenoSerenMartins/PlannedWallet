@@ -83,6 +83,23 @@
         "tags": ["Alerts"]
       }
     },
+    "/v1/alerts/read-all": {
+      "patch": {
+        "operationId": "AlertsController_readAll",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": ["Alerts"]
+      }
+    },
     "/v1/alerts/{id}": {
       "patch": {
         "operationId": "AlertsController_action",

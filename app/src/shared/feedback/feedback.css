@@ -9,7 +9,6 @@
   max-height: min(70dvh, 620px);
   overflow-y: auto;
   overscroll-behavior: contain;
-  scrollbar-width: thin;
   pointer-events: none;
   padding: 4px;
 }
@@ -243,14 +242,8 @@ body .notification-toast .icon-button {
   font-size: 12px;
   margin-top: 3px;
 }
-.planning-metric > span,
-.card-bill-stats > div > span {
+.planning-metric > span {
   flex-wrap: wrap;
-}
-.card-bill-stats > div > span {
-  display: flex;
-  align-items: center;
-  gap: 4px;
 }
 
 .persistent-alerts {
@@ -320,4 +313,20 @@ body .notification-toast .icon-button {
 
 .notification-preferences[open] > summary > svg:last-child {
   transform: rotate(180deg);
+}
+
+.notification-bulk {
+  justify-content: flex-end;
+}
+
+.notification-bulk .text-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+}
+
+.notification-sync {
+  color: var(--muted);
+  font-size: 13px;
 }

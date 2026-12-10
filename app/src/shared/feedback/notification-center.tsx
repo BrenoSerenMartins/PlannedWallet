@@ -1,14 +1,28 @@
 import { FinancialAlerts, useFinancialAlerts } from './financial-alerts';
 import { Tooltip } from '../ui/tooltip';
 import { useState } from 'react';
-import { Bell } from 'lucide-react';
+import { Bell, CheckCheck } from 'lucide-react';
 import { EmptyState, Modal } from '../ui/primitives';
 import { noticeIcons, useNotifications } from './notification-provider';
 
 export function NotificationCenter() {
-  const { items, readAll, clear } = useNotifications();
+  const { items, readAll, clear, error } = useNotifications();
   const [open, setOpen] = useState(false);
   const financial = useFinancialAlerts();
+  const [markingWorkspace, setMarkingWorkspace] = useState<string | null>();
+  const marking = markingWorkspace !== undefined && markingWorkspace === financial.workspace;
+  async function markAllRead() {
+    const workspace = financial.workspace;
+    setMarkingWorkspace(workspace);
+    try {
+      if (financial.data?.items.some((alert) => !alert.readAt)) await financial.readAll();
+      readAll();
+    } catch {
+      error('Não foi possível marcar todas as notificações como lidas.');
+    } finally {
+      setMarkingWorkspace((current) => (current === workspace ? undefined : current));
+    }
+  }
   const unread =
     items.filter((n) => !n.read).length +
     (financial.data?.items?.filter((a) => !a.readAt).length ?? 0);
@@ -20,10 +34,7 @@ export function NotificationCenter() {
           className="icon-button notification-trigger"
           aria-label="Abrir notificações"
           aria-haspopup="dialog"
-          onClick={() => {
-            readAll();
-            setOpen(true);
-          }}
+          onClick={() => setOpen(true)}
         >
           <Bell size={19} />
           {unread > 0 && (
@@ -39,6 +50,19 @@ export function NotificationCenter() {
         title="Notificações"
         description="Alertas e avisos deste espaço."
       >
+        {(unread > 0 || marking) && (
+          <div className="notification-history-tools notification-bulk">
+            <button
+              className="text-button"
+              disabled={marking}
+              aria-busy={marking}
+              onClick={() => void markAllRead()}
+            >
+              <CheckCheck size={16} aria-hidden="true" />
+              {marking ? 'Marcando…' : 'Marcar todas como lidas'}
+            </button>
+          </div>
+        )}
         {!items.length && financial.data?.items.length === 0 && !financial.isError && (
           <EmptyState
             icon={<Bell size={20} aria-hidden="true" />}

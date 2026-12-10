@@ -199,14 +199,8 @@ export function CategoriesPage() {
             initialGroup={editor.group}
             groups={groups.data ?? []}
             onSave={async (input) => {
-              await save(editor.kind, input, editor.entry?.id);
-              if (editor.kind === 'group' && !editor.entry) {
-                const latest = await groups.refetch();
-                const created = latest.data?.find(
-                  (group) => group.name === input.name && group.type === input.type,
-                );
-                if (created) setSelectedGroup(created.id);
-              }
+              const saved = await save(editor.kind, input, editor.entry?.id);
+              if (editor.kind === 'group' && !editor.entry) setSelectedGroup(saved.id);
               notices.success(editor.kind === 'group' ? 'Grupo salvo.' : 'Categoria salva.');
               setEditor(null);
             }}

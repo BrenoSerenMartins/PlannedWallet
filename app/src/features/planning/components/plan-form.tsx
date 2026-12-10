@@ -109,115 +109,115 @@ export function PlanForm({
     </label>
   );
   return (
-    <form className="form-stack" onSubmit={submit}>
-      <p className="field-help">
-        Valores em reais. Deixe em branco o que ainda não definiu; use 0,00 para um orçamento zero.
-        Salvar não cria movimentações.
-      </p>
-      <PlanCategoryFields
-        lines={plan.lines}
-        amounts={amounts}
-        disabled={disabled}
-        onAmount={(id, value) => setAmounts((previous) => ({ ...previous, [id]: value }))}
-        onToggle={(ids, inactive) =>
-          setDisabled((previous) => {
-            const next = new Set(previous);
-            for (const id of ids) {
-              if (inactive) next.add(id);
-              else next.delete(id);
-            }
-            return next;
-          })
-        }
-        onCreating={setCreating}
-      />
-      {!!plan.cardBills?.length && (
-        <fieldset className="plan-fields plan-card-choices">
-          <legend>Faturas que vou pagar neste mês</legend>
-          <p className="field-help">
-            As faturas do mês entram por padrão. Desmarcar retira apenas deste planejamento; a
-            dívida continua no cartão. Deixe a previsão em branco para acompanhar o valor da fatura.
-            Se você já previa esse pagamento em uma categoria comum, retire aquela previsão para não
-            somar duas vezes.
-          </p>
-          {plan.cardBills.map((bill) => {
-            const preference = billPreference(bill);
-            const included = preference?.included ?? bill.included;
-            return (
-              <div className="plan-card-choice" key={`${bill.accountId}:${bill.billMonth}`}>
-                <label className="finance-checkbox">
-                  <input
-                    type="checkbox"
-                    checked={included}
-                    onChange={(e) => updateBill(bill, { included: e.target.checked })}
-                  />
-                  <span>
-                    {bill.name} · {bill.billMonth}
-                    {bill.billMonth < plan.month ? ' · fatura anterior' : ''}
-                  </span>
-                </label>
-                {included && (
-                  <label>
-                    Previsão · {bill.name} · {bill.billMonth}
-                    <input
-                      inputMode="decimal"
-                      maxLength={20}
-                      placeholder={`Automático: ${inputAmount(bill.amount)}`}
-                      value={billAmounts[`${bill.accountId}:${bill.billMonth}`] ?? ''}
-                      onChange={(e) => {
-                        setBillAmounts((previous) => ({
-                          ...previous,
-                          [`${bill.accountId}:${bill.billMonth}`]: e.target.value,
-                        }));
-                        updateBill(bill, {});
-                      }}
-                    />
-                  </label>
-                )}
-              </div>
-            );
-          })}
-        </fieldset>
-      )}
-      {archivedPlans.length > 0 && (
-        <details className="finance-disclosure">
-          <summary>Valores anteriores em categorias arquivadas ({archivedPlans.length})</summary>
-          <p className="field-help">
-            Estes valores já estavam salvos neste mês e continuam nos totais. Deixe um campo em
-            branco para retirar apenas sua previsão, sem alterar os lançamentos do histórico.
-          </p>
-          <div className="form-stack">{archivedPlans.map(categoryField)}</div>
-        </details>
-      )}
-      <label>
-        Aporte planejado (R$)
-        <input
-          inputMode="decimal"
-          maxLength={20}
-          placeholder="Opcional"
-          value={contribution}
-          onChange={(e) => setContribution(e.target.value)}
-        />
-      </label>
-      <p className="field-help">
-        Intenção de separar dinheiro. Não registra investimento nem altera seu patrimônio.
-      </p>
-      <label>
-        Notas do mês
-        <textarea
-          rows={3}
-          maxLength={1000}
-          value={notes}
-          onChange={(e) => setNotes(e.target.value)}
-        />
-      </label>
-      {error && (
-        <p role="alert" className="form-error">
-          {error}
+    <form className="dialog-form plan-editor" onSubmit={submit}>
+      <div className="dialog-form-body form-stack">
+        <p className="field-help">
+          Deixe em branco para retirar a previsão ou informe R$ 0,00 para planejar zero.
         </p>
-      )}
+        <PlanCategoryFields
+          lines={plan.lines}
+          amounts={amounts}
+          disabled={disabled}
+          onAmount={(id, value) => setAmounts((previous) => ({ ...previous, [id]: value }))}
+          onToggle={(ids, inactive) =>
+            setDisabled((previous) => {
+              const next = new Set(previous);
+              for (const id of ids) {
+                if (inactive) next.add(id);
+                else next.delete(id);
+              }
+              return next;
+            })
+          }
+          onCreating={setCreating}
+        />
+        {!!plan.cardBills?.length && (
+          <fieldset className="plan-fields plan-card-choices">
+            <legend>Faturas que vou pagar neste mês</legend>
+            <p className="field-help">
+              As faturas do mês entram por padrão. Desmarcar retira apenas deste planejamento; a
+              dívida continua no cartão. Deixe a previsão em branco para acompanhar o valor da
+              fatura. Se você já previa esse pagamento em uma categoria comum, retire aquela
+              previsão para não somar duas vezes.
+            </p>
+            {plan.cardBills.map((bill) => {
+              const preference = billPreference(bill);
+              const included = preference?.included ?? bill.included;
+              return (
+                <div className="plan-card-choice" key={`${bill.accountId}:${bill.billMonth}`}>
+                  <label className="finance-checkbox">
+                    <input
+                      type="checkbox"
+                      checked={included}
+                      onChange={(e) => updateBill(bill, { included: e.target.checked })}
+                    />
+                    <span>
+                      {bill.name} · {bill.billMonth}
+                      {bill.billMonth < plan.month ? ' · fatura anterior' : ''}
+                    </span>
+                  </label>
+                  {included && (
+                    <label>
+                      Previsão · {bill.name} · {bill.billMonth}
+                      <input
+                        inputMode="decimal"
+                        maxLength={20}
+                        placeholder={`Automático: ${inputAmount(bill.amount)}`}
+                        value={billAmounts[`${bill.accountId}:${bill.billMonth}`] ?? ''}
+                        onChange={(e) => {
+                          setBillAmounts((previous) => ({
+                            ...previous,
+                            [`${bill.accountId}:${bill.billMonth}`]: e.target.value,
+                          }));
+                          updateBill(bill, {});
+                        }}
+                      />
+                    </label>
+                  )}
+                </div>
+              );
+            })}
+          </fieldset>
+        )}
+        {archivedPlans.length > 0 && (
+          <details className="finance-disclosure">
+            <summary>Valores anteriores em categorias arquivadas ({archivedPlans.length})</summary>
+            <p className="field-help">
+              Estes valores já estavam salvos neste mês e continuam nos totais. Deixe um campo em
+              branco para retirar apenas sua previsão, sem alterar os lançamentos do histórico.
+            </p>
+            <div className="form-stack">{archivedPlans.map(categoryField)}</div>
+          </details>
+        )}
+        <label>
+          Aporte planejado (R$)
+          <input
+            inputMode="decimal"
+            maxLength={20}
+            placeholder="Opcional"
+            value={contribution}
+            onChange={(e) => setContribution(e.target.value)}
+          />
+        </label>
+        <p className="field-help">
+          Intenção de separar dinheiro. Não registra investimento nem altera seu patrimônio.
+        </p>
+        <label>
+          Notas do mês
+          <textarea
+            rows={3}
+            maxLength={1000}
+            value={notes}
+            onChange={(e) => setNotes(e.target.value)}
+          />
+        </label>
+        {error && (
+          <p role="alert" className="form-error">
+            {error}
+          </p>
+        )}
+      </div>
       <div className="form-actions">
-        {' '}
         <Button disabled={busy || creating || !navigator.onLine}>
           {busy ? 'Salvando…' : 'Salvar planejamento'}
         </Button>

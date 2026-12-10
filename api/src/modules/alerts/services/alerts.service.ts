@@ -133,6 +133,15 @@ export class AlertsService {
     );
     return this.list();
   }
+  async readAll() {
+    await this.db.query(
+      `UPDATE wallet.financial_alerts SET read_at=clock_timestamp()
+       WHERE user_id=$1 AND workspace_id=wallet.current_workspace_id()
+         AND read_at IS NULL AND dismissed_at IS NULL AND resolved_at IS NULL`,
+      [this.db.actorId],
+    );
+    return { status: 'updated' };
+  }
   async action(id: string, action: 'read' | 'dismiss') {
     await this.db.query(
       `UPDATE wallet.financial_alerts SET ${action === 'read' ? 'read_at' : 'dismissed_at'}=coalesce(${action === 'read' ? 'read_at' : 'dismissed_at'},clock_timestamp()) WHERE user_id=$1 AND workspace_id=wallet.current_workspace_id() AND id=$2`,

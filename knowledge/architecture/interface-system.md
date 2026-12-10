@@ -77,3 +77,17 @@ No desktop, a saudação da Home fica na mesma linha de Métricas, privacidade e
 O seletor de espaços usa o mesmo controle na barra lateral e no topo mobile. Ele lista os espaços e oferece Novo espaço, que abre o formulário existente e seleciona o espaço criado. O gerenciamento fica em Sistema no desktop e em Mais no mobile.
 
 A Home agrupa os indicadores patrimoniais sob o título Cartões e patrimônio, com uma única distância entre seções. No Planejamento, os cards de Receitas e Despesas seguem a geometria da Home. As seções de categorias ficam empilhadas, e os grupos e subcategorias alinham realizado, previsto e diferença em colunas no desktop. Barras de progresso aparecem quando há previsão.
+
+## Modais
+
+O componente `Modal` usa um cabeçalho fixo e um corpo com rolagem interna. Formulários longos podem usar `dialog-form` com `dialog-form-body` e `form-actions` para manter as ações fora da área rolável. O tamanho `wide` amplia diálogos com conteúdo em colunas. Em telas estreitas, a altura acompanha o viewport visual e o rodapé respeita a área segura.
+
+O editor de planejamento usa o tamanho amplo com receitas e despesas lado a lado no desktop. Em telas estreitas, as duas seções ficam empilhadas. Os grupos exibem nome e valor em uma linha que pode ser expandida.
+
+As barras de rolagem usam uma cor discreta derivada do texto do tema. Modais e seletores tornam a barra mais visível com ponteiro ou foco. A navegação lateral, a carteira de cartões e os avisos do topo ocultam o indicador visual e mantêm a rolagem.
+
+## Atualizações em segundo plano
+
+Alertas individuais atualizam a central imediatamente e são restaurados se a gravação falhar. O aviso de erro é exibido pela central de notificações do app. Marcar todas como lidas usa uma única operação por pessoa e espaço, com progresso apenas no botão. Abrir a central preserva o estado de leitura. Os detalhes do Extrato abrem com a linha já carregada e consultam dados adicionais em segundo plano. Ações que dependem de uma confirmação financeira ou de permissões aguardam a resposta da operação. A atualização de outras consultas segue depois, sem segurar o formulário.
+
+O resumo da fatura mantém os ícones junto dos rótulos e alinha os valores por linha. O número de colunas depende da largura real do painel do cartão.

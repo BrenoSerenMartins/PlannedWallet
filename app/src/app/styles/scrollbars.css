@@ -1,0 +1,57 @@
+:root {
+  --scrollbar-size: 4px;
+  --scrollbar-thumb: color-mix(in srgb, var(--text) 11%, transparent);
+  --scrollbar-thumb-active: color-mix(in srgb, var(--text) 30%, transparent);
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb) transparent;
+}
+
+@media (hover: hover) {
+  :is(.dialog-body, .dialog-form-body, .control-popover):is(:hover, :focus-within) {
+    scrollbar-color: var(--scrollbar-thumb-active) transparent;
+  }
+}
+
+.no-scrollbar,
+.desktop-sidebar,
+.notification-viewport {
+  scrollbar-width: none;
+}
+
+@supports not (scrollbar-width: thin) {
+  ::-webkit-scrollbar {
+    width: var(--scrollbar-size);
+    height: var(--scrollbar-size);
+  }
+
+  ::-webkit-scrollbar-track,
+  ::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    border-radius: 9999px;
+    background: var(--scrollbar-thumb);
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background: var(--scrollbar-thumb-active);
+  }
+
+  :is(.no-scrollbar, .desktop-sidebar, .notification-viewport)::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+@media (forced-colors: active) {
+  *,
+  .no-scrollbar,
+  .desktop-sidebar,
+  .notification-viewport {
+    scrollbar-color: auto;
+    scrollbar-width: auto;
+  }
+}

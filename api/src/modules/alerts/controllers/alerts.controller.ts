@@ -39,6 +39,9 @@ export class AlertsController {
     const p = await validateInput(AlertPreferencesDto, body);
     return this.db.forUser(r.identity.id, () => this.alerts.save(p), false, undefined, true);
   }
+  @Patch('read-all') readAll(@Req() r: AuthenticatedRequest) {
+    return this.db.forUser(r.identity.id, () => this.alerts.readAll(), false, undefined, true);
+  }
   @Patch(':id') @ApiBody({ type: AlertActionDto }) async action(
     @Req() r: AuthenticatedRequest,
     @Param('id') id: string,

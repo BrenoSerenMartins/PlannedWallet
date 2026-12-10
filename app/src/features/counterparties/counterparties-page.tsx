@@ -60,7 +60,7 @@ export function CounterpartiesPage() {
           `${result.updated} lançamentos atualizados. Escolhas manuais e valores foram preservados.`,
         );
       else setNotice('Relação salva.');
-      await client.invalidateQueries();
+      void client.invalidateQueries();
       onSaved?.();
     } catch (e) {
       const message = e instanceof Error ? e.message : 'Não foi possível salvar.';

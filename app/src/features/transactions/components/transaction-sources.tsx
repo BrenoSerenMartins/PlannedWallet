@@ -8,12 +8,6 @@ export function TransactionSources({ transactionId }: { transactionId: string })
     queryKey: ['transaction-sources', transactionId],
     queryFn: () => request<SettlementMatch[]>(`/imports/transaction-sources/${transactionId}`),
   });
-  if (sources.isPending)
-    return (
-      <p className="field-help" role="status">
-        Consultando detalhes do Mercado Pago…
-      </p>
-    );
   if (sources.isError)
     return (
       <p role="alert" className="field-help">
@@ -23,7 +17,7 @@ export function TransactionSources({ transactionId }: { transactionId: string })
         </button>
       </p>
     );
-  if (!sources.data.length) return null;
+  if (!sources.data?.length) return null;
   return (
     <section aria-label="Detalhes complementares do Mercado Pago" className="review-banner">
       <div>

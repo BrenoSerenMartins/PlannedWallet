@@ -32,6 +32,8 @@ export function TransactionForm({
     queryKey: ['cards', 'transaction-picker'],
     queryFn: () => request<CardsSummary>('/cards'),
   });
+  // Keep the version the draft was initialized from, even when details refresh.
+  const [draftVersion] = useState(entry?.version);
   const [billMonth, setBillMonth] = useState(
     entry?.transactionDate.slice(0, 7) ?? dateToday().slice(0, 7),
   );
@@ -85,7 +87,7 @@ export function TransactionForm({
             amount: parsed,
             date,
             description,
-            ...(entry ? { transactionId: entry.id, transactionVersion: entry.version } : {}),
+            ...(entry ? { transactionId: entry.id, transactionVersion: draftVersion } : {}),
           },
           selectedCard.version,
         );
@@ -104,7 +106,7 @@ export function TransactionForm({
       else
         await request(entry ? `/transactions/${entry.id}` : '/transactions', {
           method: entry ? 'PATCH' : 'POST',
-          headers: entry ? { 'If-Match': String(entry.version) } : undefined,
+          headers: entry ? { 'If-Match': String(draftVersion) } : undefined,
           body: jsonBody({
             counterpartyId: agent === 'new' ? null : agent || (entry ? null : undefined),
             counterpartyName: kind !== 'transfer' && agent === 'new' ? agentName : undefined,
@@ -141,7 +143,7 @@ export function TransactionForm({
     try {
       await request(`/transactions/${entry.id}/reversals`, {
         method: 'POST',
-        headers: { 'If-Match': String(entry.version) },
+        headers: { 'If-Match': String(draftVersion) },
       });
       onSaved();
     } catch (e) {

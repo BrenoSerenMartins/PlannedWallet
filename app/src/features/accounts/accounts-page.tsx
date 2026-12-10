@@ -4,7 +4,7 @@ import { IconAction } from '../../shared/ui/icon-action';
 import { Landmark as EmptyStateIcon } from 'lucide-react';
 import { useNotifications } from '../../shared/feedback/notification-provider';
 import { AccountRecord } from './components/account-record';
-import { BalanceHistoryPanel } from './components/balance-history-panel';
+import { BalanceHistoryPanel, balanceHistoryQuery } from './components/balance-history-panel';
 import { BalanceAdjustmentForm } from './components/balance-adjustment-form';
 import { Select } from '../../shared/ui/controls/select';
 import { AccountForm } from './components/account-form';
@@ -48,7 +48,7 @@ export function AccountsPage() {
       else if (result.status === 'unavailable' || result.status === 'manual_preserved')
         notifyInfo(message, { id: `balance-reference:${account.id}` });
       else setReferenceMessage(message);
-      await client.invalidateQueries();
+      void client.invalidateQueries();
     } catch (error) {
       notifyError(error instanceof Error ? error.message : 'Não foi possível conferir o saldo.', {
         id: `balance-reference:${account.id}`,
@@ -137,6 +137,7 @@ export function AccountsPage() {
               updateDisabled={referenceBusy !== null || !navigator.onLine}
               onUpdate={() => void updateReference(a)}
               onHistory={() => setHistoryAccount(a)}
+              onHistoryIntent={() => void client.prefetchQuery(balanceHistoryQuery(a.id))}
               onCorrect={() => setAdjusting(a)}
               onEdit={() => {
                 setEditing(a);

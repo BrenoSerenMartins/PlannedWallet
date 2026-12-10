@@ -132,149 +132,161 @@ export function PlanCategoryFields({
     );
   };
 
-  return (['income', 'expense'] as const).map((type) => {
-    const section = all.filter((line) => line.type === type);
-    const grouped = new Map<string, string>([['', 'Sem grupo']]);
-    for (const group of groups.data ?? [])
-      if (group.type === type) grouped.set(group.id, group.name);
-    for (const line of section)
-      if (line.groupId) grouped.set(line.groupId, line.groupName ?? 'Grupo');
-    return (
-      <fieldset className="plan-fields" key={type}>
-        <legend>{type === 'income' ? 'Receitas previstas' : 'Despesas previstas'}</legend>
-        <div className="inline-actions">
-          <Button
-            type="button"
-            className="secondary compact"
-            disabled={busy}
-            onClick={() => changeDraft({ kind: 'group', type, groupId: '' })}
-          >
-            + Grupo
-          </Button>
-          <Button
-            type="button"
-            className="secondary compact"
-            disabled={busy}
-            onClick={() => changeDraft({ kind: 'category', type, groupId: '' })}
-          >
-            + Categoria
-          </Button>
-        </div>
-        {draft?.type === type && (
-          <div
-            className="plan-category-create form-stack"
-            onKeyDown={(event) => {
-              if (event.key === 'Enter' && event.target instanceof HTMLInputElement) {
-                event.preventDefault();
-                void create();
-              }
-            }}
-          >
-            <label>
-              Nome {draft.kind === 'group' ? 'do grupo' : 'da categoria'}
-              <input
-                autoFocus
-                maxLength={80}
-                value={name}
-                onChange={(event) => setName(event.target.value)}
-                disabled={busy}
-              />
-            </label>
-            {draft.kind === 'category' && (
-              <>
-                <label>
-                  Grupo
-                  <select
-                    value={draft.groupId}
-                    disabled={busy}
-                    onChange={(event) => setDraft({ ...draft, groupId: event.target.value })}
-                  >
-                    {[...grouped].map(([id, title]) => (
-                      <option key={id} value={id}>
-                        {id ? title : 'Grupo padrão'}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label>
-                  Valor previsto (opcional)
-                  <input
-                    inputMode="decimal"
-                    value={amount}
-                    disabled={busy}
-                    onChange={(event) => setAmount(event.target.value)}
-                  />
-                </label>
-              </>
-            )}
-            {error && <p role="alert">{error}</p>}
+  return (
+    <div className="plan-editor-sections">
+      {(['income', 'expense'] as const).map((type) => {
+        const section = all.filter((line) => line.type === type);
+        const grouped = new Map<string, string>([['', 'Sem grupo']]);
+        for (const group of groups.data ?? [])
+          if (group.type === type) grouped.set(group.id, group.name);
+        for (const line of section)
+          if (line.groupId) grouped.set(line.groupId, line.groupName ?? 'Grupo');
+        return (
+          <fieldset className="plan-fields" key={type}>
+            <legend>{type === 'income' ? 'Receitas previstas' : 'Despesas previstas'}</legend>
             <div className="inline-actions">
-              <Button type="button" disabled={busy || !name.trim()} onClick={() => void create()}>
-                Adicionar
+              <Button
+                type="button"
+                className="secondary compact"
+                disabled={busy}
+                onClick={() => changeDraft({ kind: 'group', type, groupId: '' })}
+              >
+                + Grupo
               </Button>
               <Button
                 type="button"
-                className="secondary"
+                className="secondary compact"
                 disabled={busy}
-                onClick={() => changeDraft(null)}
+                onClick={() => changeDraft({ kind: 'category', type, groupId: '' })}
               >
-                Cancelar
+                + Categoria
               </Button>
             </div>
-          </div>
-        )}
-        {[...grouped].map(([id, title]) => {
-          const children = section.filter((line) => (line.groupId ?? '') === id);
-          const active = children.filter((line) => !disabled.has(line.categoryId!));
-          const total = active.reduce((sum, line) => {
-            try {
-              return sum + parseMoney(amounts[line.categoryId!] ?? '');
-            } catch {
-              return sum;
-            }
-          }, 0);
-          return (
-            <details key={id} className="finance-disclosure plan-edit-group">
-              <summary>
-                {title} · {money(total)}
-              </summary>
-              <div className="form-stack">
+            {draft?.type === type && (
+              <div
+                className="plan-category-create form-stack"
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter' && event.target instanceof HTMLInputElement) {
+                    event.preventDefault();
+                    void create();
+                  }
+                }}
+              >
+                <label>
+                  Nome {draft.kind === 'group' ? 'do grupo' : 'da categoria'}
+                  <input
+                    autoFocus
+                    maxLength={80}
+                    value={name}
+                    onChange={(event) => setName(event.target.value)}
+                    disabled={busy}
+                  />
+                </label>
+                {draft.kind === 'category' && (
+                  <>
+                    <label>
+                      Grupo
+                      <select
+                        value={draft.groupId}
+                        disabled={busy}
+                        onChange={(event) => setDraft({ ...draft, groupId: event.target.value })}
+                      >
+                        {[...grouped].map(([id, title]) => (
+                          <option key={id} value={id}>
+                            {id ? title : 'Grupo padrão'}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label>
+                      Valor previsto (opcional)
+                      <input
+                        inputMode="decimal"
+                        value={amount}
+                        disabled={busy}
+                        onChange={(event) => setAmount(event.target.value)}
+                      />
+                    </label>
+                  </>
+                )}
+                {error && <p role="alert">{error}</p>}
                 <div className="inline-actions">
                   <Button
                     type="button"
-                    className="secondary compact"
-                    disabled={busy}
-                    onClick={() => changeDraft({ kind: 'category', type, groupId: id })}
+                    disabled={busy || !name.trim()}
+                    onClick={() => void create()}
                   >
-                    + Categoria
+                    Adicionar
                   </Button>
-                  {children.length > 0 && (
-                    <Button
-                      type="button"
-                      className="secondary compact"
-                      onClick={() =>
-                        onToggle(
-                          children.map((line) => line.categoryId!),
-                          active.length > 0,
-                        )
-                      }
-                    >
-                      {active.length ? 'Desativar grupo neste mês' : 'Reativar grupo'}
-                    </Button>
-                  )}
+                  <Button
+                    type="button"
+                    className="secondary"
+                    disabled={busy}
+                    onClick={() => changeDraft(null)}
+                  >
+                    Cancelar
+                  </Button>
                 </div>
-                {active.map(renderLine)}
-                {active.length < children.length && (
-                  <details className="finance-disclosure">
-                    <summary>Desativadas ({children.length - active.length})</summary>
-                    {children.filter((line) => disabled.has(line.categoryId!)).map(renderLine)}
-                  </details>
-                )}
               </div>
-            </details>
-          );
-        })}
-      </fieldset>
-    );
-  });
+            )}
+            {[...grouped].map(([id, title]) => {
+              const children = section.filter((line) => (line.groupId ?? '') === id);
+              if (id === '' && !children.length) return null;
+              const active = children.filter((line) => !disabled.has(line.categoryId!));
+              const total = active.reduce((sum, line) => {
+                try {
+                  return sum + parseMoney(amounts[line.categoryId!] ?? '');
+                } catch {
+                  return sum;
+                }
+              }, 0);
+              return (
+                <details key={id} className="finance-disclosure plan-edit-group">
+                  <summary>
+                    <span className="plan-edit-group-values">
+                      <span>{title}</span>
+                      <strong>{money(total)}</strong>
+                    </span>
+                  </summary>
+                  <div className="form-stack">
+                    <div className="inline-actions">
+                      <Button
+                        type="button"
+                        className="secondary compact"
+                        disabled={busy}
+                        onClick={() => changeDraft({ kind: 'category', type, groupId: id })}
+                      >
+                        + Categoria
+                      </Button>
+                      {children.length > 0 && (
+                        <Button
+                          type="button"
+                          className="secondary compact"
+                          onClick={() =>
+                            onToggle(
+                              children.map((line) => line.categoryId!),
+                              active.length > 0,
+                            )
+                          }
+                        >
+                          {active.length ? 'Desativar grupo neste mês' : 'Reativar grupo'}
+                        </Button>
+                      )}
+                    </div>
+                    {active.map(renderLine)}
+                    {active.length < children.length && (
+                      <details className="finance-disclosure">
+                        <summary>Desativadas ({children.length - active.length})</summary>
+                        {children.filter((line) => disabled.has(line.categoryId!)).map(renderLine)}
+                      </details>
+                    )}
+                  </div>
+                </details>
+              );
+            })}
+          </fieldset>
+        );
+      })}
+    </div>
+  );
 }

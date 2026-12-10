@@ -19,19 +19,20 @@ export function useCategories() {
     id?: string,
   ) {
     const path = kind === 'group' ? '/category-groups' : '/categories';
-    await request(path + (id ? '/' + id : ''), {
+    const saved = await request<Category | CategoryGroup>(path + (id ? '/' + id : ''), {
       method: id ? 'PATCH' : 'POST',
       body: jsonBody(input),
     });
-    await client.invalidateQueries();
+    void client.invalidateQueries();
+    return saved;
   }
   async function deleteGroup(id: string) {
     await request(`/category-groups/${id}`, { method: 'DELETE' });
-    await client.invalidateQueries();
+    void client.invalidateQueries();
   }
   async function deleteCategory(id: string) {
     await request(`/categories/${id}`, { method: 'DELETE' });
-    await client.invalidateQueries();
+    void client.invalidateQueries();
   }
   return { categories, groups, save, deleteGroup, deleteCategory };
 }

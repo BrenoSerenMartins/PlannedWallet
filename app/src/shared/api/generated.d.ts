@@ -52,6 +52,22 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/v1/alerts/read-all': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch: operations['AlertsController_readAll'];
+    trace?: never;
+  };
   '/v1/alerts/{id}': {
     parameters: {
       query?: never;
@@ -3179,6 +3195,23 @@ export interface operations {
         content: {
           'application/json': components['schemas']['AlertsSummaryDto'];
         };
+      };
+    };
+  };
+  AlertsController_readAll: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
       };
     };
   };

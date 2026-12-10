@@ -39,8 +39,8 @@ export function WorkspaceSharing({ workspace }: { workspace: Workspace }) {
         method,
         ...(body ? { body: jsonBody(body) } : {}),
       });
-      await client.invalidateQueries({ queryKey: ['members', workspace.id] });
-      await client.invalidateQueries({ queryKey: ['invites', workspace.id] });
+      void client.invalidateQueries({ queryKey: ['members', workspace.id] });
+      void client.invalidateQueries({ queryKey: ['invites', workspace.id] });
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Não foi possível alterar o acesso.');
     }
@@ -64,7 +64,7 @@ export function WorkspaceSharing({ workspace }: { workspace: Workspace }) {
             link: `${window.location.origin}/workspaces?invite=${r.token}`,
           });
           setCopied(false);
-          await invites.refetch();
+          void invites.refetch();
         }}
       >
         <label>

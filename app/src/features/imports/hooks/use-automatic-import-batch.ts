@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { ApiError, request, uploadForm } from '../../../shared/api/client';
 import { getRequestWorkspace } from '../../../shared/api/workspace-selection';
@@ -10,8 +10,10 @@ import {
 
 export function useAutomaticImportBatch(onComplete: () => void) {
   const selectedWorkspace = getRequestWorkspace();
+  const client = useQueryClient();
+  const preferenceKey = ['import-preferences', selectedWorkspace];
   const preference = useQuery({
-    queryKey: ['import-preferences', selectedWorkspace],
+    queryKey: preferenceKey,
     queryFn: () => request<{ automatic: boolean }>('/imports/preferences'),
     enabled: !!selectedWorkspace,
   });
@@ -20,11 +22,12 @@ export function useAutomaticImportBatch(onComplete: () => void) {
   async function changeAutomatic(value: boolean) {
     setSavingPreference(true);
     try {
-      await request('/imports/preferences', {
+      const saved = await request<{ automatic: boolean }>('/imports/preferences', {
         method: 'PUT',
         body: JSON.stringify({ automatic: value }),
       });
-      await preference.refetch();
+      await client.cancelQueries({ queryKey: preferenceKey, exact: true });
+      client.setQueryData(preferenceKey, saved);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Não foi possível salvar a preferência.');
     } finally {

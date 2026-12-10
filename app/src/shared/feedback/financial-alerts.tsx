@@ -5,11 +5,12 @@ import { notifyBudgetOnDevice } from './device-notifications';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
-import { request } from '../api/client';
+import { jsonBody, request } from '../api/client';
 import { getRequestWorkspace } from '../api/workspace-selection';
 import { useFinanceWrite } from '../api/use-finance-write';
 import { FinanceForm } from '../ui/finance-forms';
-import { ErrorState, Loading } from '../ui/primitives';
+import { ErrorState } from '../ui/primitives';
+import { useNotifications } from './notification-provider';
 import type { components } from '../api/generated';
 type Summary = components['schemas']['AlertsSummaryDto'];
 type Preferences = components['schemas']['AlertPreferencesDto'];
@@ -21,7 +22,7 @@ export function useFinancialAlerts() {
   const workspace = useSyncExternalStore(subscribe, getRequestWorkspace, () => null);
   const query = useQuery({
     queryKey: ['financial-alerts', workspace],
-    queryFn: () => request<Summary>('/alerts/sync', { method: 'POST' }),
+    queryFn: ({ signal }) => request<Summary>('/alerts/sync', { method: 'POST', signal }),
     enabled: !!workspace,
     staleTime: 60000,
     retry: false,
@@ -31,7 +32,55 @@ export function useFinancialAlerts() {
       if (alert.kind === 'budget' && !alert.readAt) void notifyBudgetOnDevice(alert.id);
     }
   }, [query.data]);
-  return query;
+  const client = useQueryClient();
+  const notices = useNotifications();
+  const queryKey = ['financial-alerts', workspace];
+  const update = (transform: (items: Summary['items']) => Summary['items']) =>
+    client.setQueryData<Summary>(queryKey, (current) =>
+      current ? { ...current, items: transform(current.items) } : current,
+    );
+  async function action(id: string, kind: 'read' | 'dismiss') {
+    void client.cancelQueries({ queryKey, exact: true });
+    const previous = client.getQueryData<Summary>(queryKey)?.items.find((item) => item.id === id);
+    const readAt = new Date().toISOString();
+    const optimistic = (items: Summary['items']) =>
+      kind === 'dismiss'
+        ? items.filter((item) => item.id !== id)
+        : items.map((item) => (item.id === id && !item.readAt ? { ...item, readAt } : item));
+    update(optimistic);
+    try {
+      await request(`/alerts/${id}`, { method: 'PATCH', body: jsonBody({ action: kind }) });
+      void client.cancelQueries({ queryKey, exact: true });
+      update(optimistic);
+    } catch {
+      if (previous)
+        update((items) => {
+          if (kind === 'dismiss' && !items.some((item) => item.id === id)) {
+            return [...items, previous].sort(
+              (left, right) =>
+                right.createdAt.localeCompare(left.createdAt) || left.id.localeCompare(right.id),
+            );
+          }
+          return items.map((item) =>
+            item.id === id && item.readAt === readAt ? { ...item, readAt: previous.readAt } : item,
+          );
+        });
+      void client.invalidateQueries({ queryKey, exact: true });
+      notices.error(
+        kind === 'read'
+          ? 'Não foi possível marcar o aviso como lido.'
+          : 'Não foi possível dispensar o alerta.',
+      );
+    }
+  }
+  async function readAll() {
+    await request('/alerts/read-all', { method: 'PATCH' });
+    void client.cancelQueries({ queryKey, exact: true });
+    const readAt = new Date().toISOString();
+    update((items) => items.map((item) => ({ ...item, readAt })));
+    void client.invalidateQueries({ queryKey, exact: true, refetchType: 'none' });
+  }
+  return { ...query, action, readAll, workspace };
 }
 export function FinancialAlerts({
   query,
@@ -40,30 +89,12 @@ export function FinancialAlerts({
   query: ReturnType<typeof useFinancialAlerts>;
   onClose: () => void;
 }) {
-  const write = useFinanceWrite(),
-    client = useQueryClient(),
-    [error, setError] = useState(''),
-    [pending, setPending] = useState(false);
-  if (!getRequestWorkspace()) return null;
-  async function action(id: string, kind: string) {
-    setPending(true);
-    setError('');
-    try {
-      await write(`/alerts/${id}`, { action: kind }, undefined, 'PATCH');
-      await client.invalidateQueries({ queryKey: ['financial-alerts'] });
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Não foi possível atualizar o aviso.');
-    } finally {
-      setPending(false);
-    }
-  }
+  if (!query.workspace) return null;
   return (
     <section className="persistent-alerts">
-      {query.isPending ? (
-        <Loading />
-      ) : query.isError ? (
+      {!query.data && query.isError ? (
         <ErrorState error={query.error} retry={() => void query.refetch()} />
-      ) : (
+      ) : query.data ? (
         <>
           {!!query.data.items.length && (
             <>
@@ -75,7 +106,14 @@ export function FinancialAlerts({
                     <div className="financial-notification-content">
                       <p>{a.title}</p>
                       <div className="financial-notification-actions">
-                        <Link className="text-button" to={a.href} onClick={onClose}>
+                        <Link
+                          className="text-button"
+                          to={a.href}
+                          onClick={() => {
+                            if (!a.readAt) void query.action(a.id, 'read');
+                            onClose();
+                          }}
+                        >
                           Ver detalhes <ChevronRight size={14} aria-hidden="true" />
                         </Link>
                         <div className="financial-notification-tools">
@@ -85,8 +123,7 @@ export function FinancialAlerts({
                                 type="button"
                                 className="icon-button"
                                 aria-label="Marcar como lido"
-                                disabled={pending}
-                                onClick={() => void action(a.id, 'read')}
+                                onClick={() => void query.action(a.id, 'read')}
                               >
                                 <Check size={17} aria-hidden="true" />
                               </button>
@@ -97,8 +134,7 @@ export function FinancialAlerts({
                               type="button"
                               className="icon-button"
                               aria-label="Dispensar alerta"
-                              disabled={pending}
-                              onClick={() => void action(a.id, 'dismiss')}
+                              onClick={() => void query.action(a.id, 'dismiss')}
                             >
                               <X size={17} aria-hidden="true" />
                             </button>
@@ -123,10 +159,9 @@ export function FinancialAlerts({
             />
           </details>
         </>
-      )}
-      {error && (
-        <p className="form-error" role="alert">
-          {error}
+      ) : (
+        <p className="notification-sync" role="status">
+          Buscando alertas…
         </p>
       )}
     </section>

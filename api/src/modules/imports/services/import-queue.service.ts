@@ -13,6 +13,23 @@ import { DatabaseService } from '../../../core/database/index.js';
 import { FinancialCryptoService } from '../../../core/crypto/financial-crypto.js';
 import { ImportsService } from './imports.service.js';
 
+const stageLabels = {
+  open: 'abrir o arquivo salvo',
+  detect: 'identificar o documento',
+  prepare: 'preparar a revisão',
+  confirm: 'confirmar a importação',
+  save: 'atualizar o histórico',
+} as const;
+type ImportStage = keyof typeof stageLabels;
+
+function fileNameFromUpload(name: string) {
+  // Multer can decode UTF-8 multipart filenames as Latin-1.
+  const decoded = Buffer.from(name, 'latin1').toString('utf8');
+  return Array.from(name).some((letter) => letter.charCodeAt(0) > 255) || decoded.includes('\uFFFD')
+    ? name
+    : decoded;
+}
+
 @Injectable()
 export class ImportQueueService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(ImportQueueService.name);
@@ -89,7 +106,7 @@ export class ImportQueueService implements OnModuleInit, OnModuleDestroy {
       });
       await this.db.query('INSERT INTO wallet.import_jobs(id,file_name,payload) VALUES($1,$2,$3)', [
         id,
-        file.originalname.slice(0, 160),
+        fileNameFromUpload(file.originalname).slice(0, 160),
         payload,
       ]);
       return workspaceId;
@@ -107,7 +124,7 @@ export class ImportQueueService implements OnModuleInit, OnModuleDestroy {
           `SELECT j.id,j.file_name AS "fileName",
           CASE WHEN j.status='review' AND (b.status='confirmed' OR i.status='confirmed')
             THEN 'completed' ELSE j.status END AS status,
-          j.reason,CASE WHEN i.status='review' THEN '/imports?fatura=' || i.id::text
+          j.reason,j.statement_id AS "statementId",CASE WHEN i.status='review' THEN '/imports?fatura=' || i.id::text
             ELSE j.review_url END AS "reviewUrl",
           (j.payload IS NOT NULL AND j.created_at >= now()-interval '24 hours') AS "canRetry",
           j.created_at AS "createdAt"
@@ -120,7 +137,7 @@ export class ImportQueueService implements OnModuleInit, OnModuleDestroy {
       true,
     );
     this.wake(actor, workspace);
-    return jobs;
+    return jobs.map((job) => ({ ...job, fileName: fileNameFromUpload(job.fileName) }));
   }
 
   async reviewSource(actor: string, id: string) {
@@ -140,7 +157,7 @@ export class ImportQueueService implements OnModuleInit, OnModuleDestroy {
           id,
           job.payload,
         );
-        return { fileName: job.file_name, bytes: source.bytes };
+        return { fileName: fileNameFromUpload(job.file_name), bytes: source.bytes };
       },
       true,
     );
@@ -237,6 +254,7 @@ export class ImportQueueService implements OnModuleInit, OnModuleDestroy {
         ),
       );
       if (!job) return;
+      let stage: ImportStage = 'open';
       try {
         const source = await run(() =>
           this.crypto.decrypt<{
@@ -246,21 +264,39 @@ export class ImportQueueService implements OnModuleInit, OnModuleDestroy {
             cpf?: string;
           }>(workspace, 'import-job', job.id, job.payload),
         );
+        stage = 'detect';
         const detected = await this.imports.detect(
           actor,
           Buffer.from(source.bytes, 'base64'),
-          job.file_name,
+          fileNameFromUpload(job.file_name),
           undefined,
           source.password,
           source.cpf,
         );
+        stage = 'prepare';
         const prepared = await this.prepare(
           run,
           actor,
-          { id: job.id, file_name: job.file_name },
+          { id: job.id, file_name: fileNameFromUpload(job.file_name) },
           source,
           detected,
         );
+        let status = prepared?.status ?? 'review';
+        let reason =
+          prepared?.reason ?? (prepared ? null : 'Escolha a conta ou o cartão de destino.');
+        if (prepared?.confirm) {
+          stage = 'confirm';
+          try {
+            await run(prepared.confirm);
+            status = 'completed';
+            reason = null;
+          } catch (error) {
+            if (!(error instanceof HttpException) || ![409, 412, 422].includes(error.getStatus()))
+              throw error;
+            reason = error.message.slice(0, 400);
+          }
+        }
+        stage = 'save';
         await run(async () => {
           const result = await this.crypto.encrypt(
             workspace,
@@ -269,23 +305,30 @@ export class ImportQueueService implements OnModuleInit, OnModuleDestroy {
             detected,
           );
           await this.db.query(
-            'UPDATE wallet.import_jobs SET status=$2,payload=CASE WHEN $4::text IS NULL THEN payload ELSE NULL END,result=$3,review_url=$4,statement_id=$6,invoice_id=$7 WHERE id=$1 AND started_at=$5',
+            'UPDATE wallet.import_jobs SET status=$2,reason=$8,payload=CASE WHEN $4::text IS NULL THEN payload ELSE NULL END,result=$3,review_url=$4,statement_id=$6,invoice_id=$7 WHERE id=$1 AND started_at=$5',
             [
               job.id,
-              prepared?.status ?? 'review',
+              status,
               result,
               prepared?.url ?? null,
               job.lease,
               prepared?.statementId ?? null,
               prepared?.invoiceId ?? null,
+              reason?.slice(0, 400) ?? null,
             ],
           );
         });
       } catch (error) {
-        const reason =
-          error instanceof HttpException && error.getStatus() < 500
-            ? error.message.slice(0, 400)
-            : 'Não foi possível processar o arquivo.';
+        const knownError = error instanceof HttpException && error.getStatus() < 500;
+        const reason = knownError
+          ? error.message.slice(0, 400)
+          : `Não foi possível ${stageLabels[stage]}. Tente reprocessar. Se persistir, use a referência ao pedir suporte.`;
+        if (!knownError) {
+          const code = (error as { code?: unknown } | null)?.code;
+          const safeCode =
+            typeof code === 'string' && /^[A-Z0-9_]{2,40}$/.test(code) ? code : 'internal';
+          this.logger.warn(`Import job ${job.id} failed at ${stage} (${safeCode}).`);
+        }
         await run(() =>
           this.db.query(
             "UPDATE wallet.import_jobs SET status='failed',reason=$2 WHERE id=$1 AND started_at=$3",
@@ -302,7 +345,15 @@ export class ImportQueueService implements OnModuleInit, OnModuleDestroy {
     source: { bytes: string; automatic?: boolean; password?: string; cpf?: string },
     detected: Awaited<ReturnType<ImportsService['detect']>>,
   ): Promise<
-    { status: string; url: string; statementId?: string; invoiceId?: string } | undefined
+    | {
+        status: string;
+        url: string;
+        statementId?: string;
+        invoiceId?: string;
+        reason?: string;
+        confirm?: () => Promise<unknown>;
+      }
+    | undefined
   > {
     const buffer = Buffer.from(source.bytes, 'base64');
     const originalname = job.file_name;
@@ -335,10 +386,14 @@ export class ImportQueueService implements OnModuleInit, OnModuleDestroy {
           !draft.parsed.warnings.length &&
           !draft.reconciliation.some((item) => item.confidence === 'ambiguous')
         ) {
-          await this.invoices.confirm(draft.id, String(draft.version));
-          return { status: 'completed', url, invoiceId: draft.id };
+          return {
+            status: 'review',
+            url,
+            invoiceId: draft.id,
+            confirm: () => this.invoices.confirm(draft.id, String(draft.version)),
+          };
         }
-        return { status: 'review', url, invoiceId: draft.id };
+        return { status: 'review', url, invoiceId: draft.id, reason: draft.parsed.warnings[0] };
       });
     }
     const accounts = await run(() =>
@@ -376,10 +431,19 @@ export class ImportQueueService implements OnModuleInit, OnModuleDestroy {
             !/pagamento.*fatura|CREDIFFATO|LUIZA CRED/i.test(item.description),
         )
       ) {
-        await this.imports.confirm(draft.id, draft.version, `queue:${job.id}`);
-        return { status: 'completed', url, statementId: draft.id };
+        return {
+          status: 'review',
+          url,
+          statementId: draft.id,
+          confirm: () => this.imports.confirm(draft.id, draft.version, `queue:${job.id}`),
+        };
       }
-      return { status: 'review', url, statementId: draft.id };
+      return {
+        status: 'review',
+        url,
+        statementId: draft.id,
+        ...(draft.openingMismatch ? { reason: 'Confira a diferença no saldo de abertura.' } : {}),
+      };
     });
   }
 }

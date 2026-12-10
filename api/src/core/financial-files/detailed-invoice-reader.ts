@@ -23,7 +23,7 @@ function rows(page: Cell[], left = -Infinity, right = Infinity) {
 }
 
 function purchase(rawDate: string, label: string, amount: number, month: string): CardInvoiceLine {
-  const installment = label.match(/\s*\(Parcela (\d+) de (\d+)\)$/i);
+  const installment = label.match(/\s*\(Parcela (\d+) de (\d+)\)/i);
   const info = installments(installment ? `${installment[1]}/${installment[2]}` : label);
   let purchaseDate = date(rawDate, month);
   if (rawDate.length === 5 && info.installmentNumber) {
@@ -37,7 +37,7 @@ function purchase(rawDate: string, label: string, amount: number, month: string)
   }
   return {
     date: purchaseDate,
-    description: installment ? label.slice(0, installment.index).trim() : label.trim(),
+    description: installment ? label.replace(installment[0], '').trim() : label.trim(),
     amount,
     ...info,
   };
@@ -71,7 +71,7 @@ function readInter(pages: Cell[][], billMonth: string): ParsedCardInvoice | null
       if (/^Próxima fatura$|^Limite de crédito total:/i.test(row)) section = false;
       if (!section) continue;
       const match = row.match(
-        /^(\d{2}) de ([a-zç]{3})\.? (\d{4}) (.+?)\s+-\s+([+-]?\s*R\$\s*[\d.]+,\d{2})$/i,
+        /^(\d{2}) de ([a-zç]{3})\.? (\d{4}) (.+?)\s+(?:-\s+)?([+-]?\s*R\$\s*[\d.]+,\d{2})$/i,
       );
       if (!match) continue;
       const month = months.indexOf(match[2].toLowerCase());

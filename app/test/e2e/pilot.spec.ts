@@ -5794,3 +5794,46 @@ test('desktop wallet scrolls inside its column without covering the controls', a
     (await toolbar.boundingBox())!.y,
   );
 });
+
+for (const width of [390, 1440])
+  test(`import history distinguishes a failure from a review at ${width}px`, async ({ page }) => {
+    await signedIn(page);
+    await page.setViewportSize({ width, height: 900 });
+    const createdAt = '2026-12-10T13:00:00Z';
+    await page.route('**/v1/imports', (route) => route.fulfill({ json: [] }));
+    await page.route('**/v1/imports/failures', (route) => route.fulfill({ json: [] }));
+    await page.route('**/v1/imports/jobs', (route) =>
+      route.fulfill({
+        json: [
+          {
+            id: 'job-a',
+            fileName: 'Extrato Alelo.pdf',
+            status: 'failed',
+            reason: 'Não foi possível identificar o documento.',
+            createdAt,
+            canRetry: true,
+          },
+          {
+            id: 'job-b',
+            fileName: 'Fatura Inter.pdf',
+            status: 'review',
+            reason: 'Confira os ajustes no total.',
+            createdAt,
+            reviewUrl: '/imports?fatura=123',
+          },
+        ],
+      }),
+    );
+    await page.goto('/imports');
+    await page.getByText('Histórico', { exact: true }).click();
+    const failure = page.locator('article').filter({ hasText: 'Extrato Alelo.pdf' });
+    await expect(failure.getByText('Falha', { exact: true })).toBeVisible();
+    await expect(failure.getByText('Não foi possível identificar o documento.')).toBeVisible();
+    await expect(failure.getByRole('button', { name: 'Reprocessar', exact: true })).toBeEnabled();
+    await failure.getByText('Referência para suporte').click();
+    await expect(failure.getByText('job-a', { exact: true })).toBeVisible();
+    const review = page.locator('article').filter({ hasText: 'Fatura Inter.pdf' });
+    await expect(review.getByText('Confira os ajustes no total.')).toBeVisible();
+    await expect(review.getByRole('link', { name: 'Revisar', exact: true })).toBeVisible();
+    await expectNoHorizontalOverflow(page);
+  });

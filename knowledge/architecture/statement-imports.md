@@ -420,3 +420,7 @@ O modo automático é uma preferência do espaço, desligada por padrão. O serv
 Na tela de envio, o controle Importação automática usa o componente de alternância compartilhado e fica abaixo de Selecionar arquivos. Ao abrir a tela, o controle recupera a última escolha salva no servidor para aquele espaço.
 
 O envio mostra barras separadas para transferência e processamento. O aviso de privacidade informa o prazo de recuperação do original. No Histórico, os motivos de falha e as ações de revisão e reenvio ficam junto do arquivo, com espaço para quebrar linha em telas estreitas. O estado vazio só aparece quando as consultas terminam sem registros.
+
+O histórico da fila mostra o motivo retornado pelas validações e, nas falhas internas, a etapa em que o processamento parou. A referência da importação permite localizar o diagnóstico nos logs sem registrar o conteúdo do arquivo ou as credenciais. A prévia é salva antes de tentar confirmar automaticamente. Se uma regra de conciliação impedir a confirmação, o histórico mantém a prévia com o status de revisão e o motivo. O extrato vinculado à fila aparece uma vez no histórico.
+
+O leitor de faturas Inter reconhece, na seção de despesas, lançamentos com ou sem hífen separando a descrição do valor. Mantém a identificação da parcela quando a descrição continua depois de `(Parcela N de M)`.

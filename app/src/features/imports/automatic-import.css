@@ -237,42 +237,107 @@ body .imports-page .import-job-row {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
-  gap: 8px 12px;
+  gap: 10px 12px;
 }
 
-.import-job-row > div:first-of-type {
+.import-job-meta {
+  min-width: 0;
   overflow-wrap: anywhere;
 }
 
-.import-job-row > div:first-of-type strong {
+.import-job-meta strong {
   font-size: 14px;
 }
 
-.import-job-row > div:first-of-type span {
+.import-job-meta time {
+  display: block;
+  margin-top: 4px;
+  color: var(--muted);
   font-size: 12px;
 }
 
-body .imports-page .import-job-row .badge {
+body .imports-page .import-job-status {
   font-size: 11px;
-  white-space: nowrap;
+  margin: 0;
+}
+
+.import-job-row[data-status='failed'] {
+  --import-status-color: var(--negative);
+}
+
+.import-job-row[data-status='review'],
+.import-job-row[data-status='processing'] {
+  --import-status-color: var(--warning);
+}
+
+.import-job-row[data-status='completed'] {
+  --import-status-color: var(--positive);
+}
+
+body .imports-page .import-job-status {
+  color: var(--import-status-color, var(--muted));
+  background: color-mix(in srgb, var(--import-status-color, var(--muted)) 10%, transparent);
+}
+
+.import-job-diagnostic,
+.import-job-review-note {
+  grid-column: 2 / -1;
+  min-width: 0;
+  margin: 0;
+  font-size: 13px;
+}
+
+.import-job-diagnostic {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--negative) 8%, transparent);
+  color: var(--negative);
+}
+
+.import-job-diagnostic svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.import-job-diagnostic p {
+  margin: 0;
+}
+
+.import-job-diagnostic details {
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.import-job-diagnostic summary {
+  cursor: pointer;
+}
+
+.import-job-diagnostic code {
+  overflow-wrap: anywhere;
+}
+
+.import-job-review-note {
+  color: var(--muted);
 }
 
 body .imports-page .import-job-action {
   grid-column: 2 / -1;
-  justify-self: end;
+  justify-self: start;
+}
+
+.import-job-recovery {
+  display: flex;
   flex-wrap: wrap;
-  justify-content: flex-end;
   gap: 8px;
 }
 
 @media (max-width: 480px) {
-  body .imports-page .import-job-row > .badge {
+  body .imports-page .import-job-status {
     grid-column: 2 / -1;
     justify-self: start;
-  }
-
-  body .imports-page .import-job-action {
-    justify-self: start;
-    justify-content: flex-start;
   }
 }

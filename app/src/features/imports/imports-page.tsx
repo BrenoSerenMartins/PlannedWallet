@@ -29,12 +29,24 @@ import { useStatementUploads } from './hooks/use-statement-uploads';
 import { UploadResults } from './components/upload-results';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, ArrowRight, ChevronRight, FileText, Upload } from 'lucide-react';
+import { ArrowLeft, ArrowRight, ChevronRight, CircleAlert, FileText, Upload } from 'lucide-react';
 import { useAuth } from '../auth/auth-provider';
 import { jsonBody, request } from '../../shared/api/client';
 import type { Account, CardsSummary, ImportBatch } from '../../shared/api/resources';
 import { Button, EmptyState, ErrorState, Loading } from '../../shared/ui/primitives';
 import { money } from '../../shared/formatting/money';
+const importJobLabels: Record<string, string> = {
+  queued: 'Na fila',
+  processing: 'Processando',
+  completed: 'Concluído',
+  review: 'Aguardando revisão',
+  failed: 'Falha',
+};
+const importHistoryDate = new Intl.DateTimeFormat('pt-BR', {
+  dateStyle: 'short',
+  timeStyle: 'short',
+});
+const genericImportFailure = 'Não foi possível processar o arquivo.';
 const monthLabel = (month: string) =>
   new Intl.DateTimeFormat('pt-BR', { month: 'long', year: 'numeric' }).format(
     new Date(`${month}-01T12:00:00`),
@@ -218,6 +230,7 @@ export function ImportsPage() {
           fileName: string;
           reason: string | null;
           reviewUrl?: string;
+          statementId?: string;
           canRetry?: boolean;
           status: string;
           createdAt: string;
@@ -234,6 +247,8 @@ export function ImportsPage() {
       ),
     enabled: view === 'history' && !importId,
   });
+  const trackedStatements = new Set(jobs.data?.map((job) => job.statementId));
+  const standaloneHistory = history.data?.filter((item) => !trackedStatements.has(item.id)) ?? [];
   const batch = useQuery({
     queryKey: [session?.user.id, 'import', importId],
     queryFn: () => request<ImportBatch>(`/imports/${importId}`),
@@ -1036,24 +1051,40 @@ export function ImportsPage() {
             ]
               .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
               .map((failure) => (
-                <div className="import-history-row import-job-row" key={failure.id}>
+                <article
+                  className="import-history-row import-job-row"
+                  data-status={failure.status}
+                  key={failure.id}
+                >
                   <FileText size={20} aria-hidden="true" />
-                  <div>
+                  <div className="import-job-meta">
                     <strong>{failure.fileName}</strong>
-                    <span>{new Date(failure.createdAt).toLocaleDateString('pt-BR')}</span>
-                    {failure.reason && <span>{failure.reason}</span>}
+                    <time dateTime={failure.createdAt}>
+                      {importHistoryDate.format(new Date(failure.createdAt))}
+                    </time>
                   </div>
-                  <span className={`badge ${failure.status === 'completed' ? 'success' : ''}`}>
-                    {failure.status === 'queued'
-                      ? 'Na fila'
-                      : failure.status === 'processing'
-                        ? 'Processando'
-                        : failure.status === 'completed'
-                          ? 'Concluído'
-                          : failure.status === 'review'
-                            ? 'Aguardando revisão'
-                            : 'Falha'}
+                  <span className="badge import-job-status">
+                    {importJobLabels[failure.status] ?? failure.status}
                   </span>
+                  {failure.status === 'failed' && (
+                    <div className="import-job-diagnostic">
+                      <CircleAlert size={16} aria-hidden="true" />
+                      <div>
+                        <p>
+                          {failure.reason && failure.reason !== genericImportFailure
+                            ? failure.reason
+                            : 'A causa desta falha não foi registrada. Processe o arquivo novamente para obter um diagnóstico.'}
+                        </p>
+                        <details>
+                          <summary>Referência para suporte</summary>
+                          <code>{failure.id}</code>
+                        </details>
+                      </div>
+                    </div>
+                  )}
+                  {failure.status === 'review' && failure.reason && (
+                    <p className="import-job-review-note">{failure.reason}</p>
+                  )}
                   {failure.reviewUrl && (
                     <Link className="button secondary import-job-action" to={failure.reviewUrl}>
                       {failure.status === 'review' ? 'Revisar' : 'Abrir'}
@@ -1089,7 +1120,7 @@ export function ImportsPage() {
                   )}
                   {(failure.status === 'failed' ||
                     (failure.status === 'review' && !failure.reviewUrl && !failure.canRetry)) && (
-                    <div className="inline-actions import-job-action">
+                    <div className="import-job-action import-job-recovery">
                       {(failure.canRetry || automaticBatch.failedFile(failure.id)) && (
                         <Button
                           className="secondary"
@@ -1116,7 +1147,7 @@ export function ImportsPage() {
                             void automaticBatch.analyze([file], '');
                           }}
                         >
-                          Reprocessar mesmo arquivo
+                          Reprocessar
                         </Button>
                       )}
                       <Button
@@ -1130,18 +1161,18 @@ export function ImportsPage() {
                           input.current?.click();
                         }}
                       >
-                        Enviar outro arquivo
+                        Enviar outro
                       </Button>
                     </div>
                   )}
-                </div>
+                </article>
               ))}
             {history.isPending || jobs.isPending || failures.isPending ? (
               <Loading />
             ) : history.isError ? (
               <ErrorState error={history.error} />
-            ) : history.data.length ? (
-              history.data.map((item) => (
+            ) : standaloneHistory.length ? (
+              standaloneHistory.map((item) => (
                 <Link className="import-history-row" to={'/imports/' + item.id} key={item.id}>
                   <FileText size={20} />
                   <div>

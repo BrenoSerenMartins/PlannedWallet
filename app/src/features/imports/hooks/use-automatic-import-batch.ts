@@ -154,7 +154,11 @@ export function useAutomaticImportBatch(onComplete: () => void) {
             row.detected = job.detected;
             row.reviewUrl = job.reviewUrl;
             row.status = job.status === 'completed' ? 'imported' : 'review';
-            if (!job.reviewUrl) row.message = 'Escolha o destino e confira o arquivo.';
+            row.message =
+              job.status === 'review'
+                ? (job.reason ??
+                  (!job.reviewUrl ? 'Escolha o destino e confira o arquivo.' : undefined))
+                : undefined;
           } else {
             row.status = job.status === 'queued' ? 'queued' : 'analyzing';
             submitted.push({ id, row });

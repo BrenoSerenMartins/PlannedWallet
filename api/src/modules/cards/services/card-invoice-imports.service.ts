@@ -158,61 +158,66 @@ export class CardInvoiceImportsService {
   }
 
   async confirm(id: string, version: string, replacesInvoiceId?: string) {
-    const invoice = await this.imports.get(id, true);
-    if (!invoice) throw new NotFoundException('Importação de fatura não encontrada.');
-    const reapply = invoice.status === 'confirmed' && replacesInvoiceId === id;
-    if (invoice.status === 'confirmed' && !reapply) {
-      if (invoice.version === Number(version)) {
-        const { parsed } = invoice.payload as { parsed: ParsedCardInvoice };
-        await this.cardService.reconcileConfirmedInvoice(
-          invoice.card_id,
-          invoice.bill_month,
-          parsed,
-        );
+    return this.imports.runTransactionAction('card_invoice_import_confirmed', async () => {
+      const invoice = await this.imports.get(id, true);
+      if (!invoice) throw new NotFoundException('Importação de fatura não encontrada.');
+      const reapply = invoice.status === 'confirmed' && replacesInvoiceId === id;
+      if (invoice.status === 'confirmed' && !reapply) {
+        if (invoice.version === Number(version)) {
+          const { parsed } = invoice.payload as { parsed: ParsedCardInvoice };
+          await this.cardService.reconcileConfirmedInvoice(
+            invoice.card_id,
+            invoice.bill_month,
+            parsed,
+          );
+        }
+        return this.get(id);
       }
+      requireVersion(invoice.version, version);
+      if (invoice.status !== 'review' && !reapply)
+        throw new ConflictException('Esta revisão não está mais disponível.');
+      const { parsed } = invoice.payload as { parsed: ParsedCardInvoice };
+      if (parsed.summaryOnly)
+        throw new ConflictException(
+          'Somente o resumo foi lido. A fatura ainda não pode ser confirmada.',
+        );
+      const purchases = parsed.lines.reduce((sum, line) => sum + line.amount, 0);
+      const breakdown = parsed.balanceBreakdown;
+      if (
+        purchases !== parsed.total &&
+        (!breakdown ||
+          purchases + breakdown.previousBalance - breakdown.paymentsAndCredits !== parsed.total)
+      )
+        throw new ConflictException(
+          'O total a pagar inclui ajustes que ainda precisam ser conciliados.',
+        );
+      await this.cardService.applyInvoice(
+        invoice.card_id,
+        invoice.bill_month,
+        parsed.total,
+        parsed.lines,
+        `${id}:${invoice.version}`,
+        async () => {
+          const existing = await this.imports.confirmedForMonth(
+            invoice.card_id,
+            invoice.bill_month,
+          );
+          if (existing && existing.id !== replacesInvoiceId)
+            throw new ConflictException(
+              `Já existe uma importação confirmada para ${invoice.bill_month}. Reabra a prévia e autorize a substituição, ou selecione outro mês.`,
+            );
+          if (replacesInvoiceId && existing?.id !== replacesInvoiceId)
+            throw new ConflictException(
+              'A importação confirmada mudou. Reabra a prévia antes de substituir.',
+            );
+          return this.candidates(parsed.lines, invoice.card_id, invoice.bill_month);
+        },
+        parsed.movements,
+      );
+      await this.imports.supersedeFrom(invoice.card_id, invoice.bill_month);
+      await this.imports.confirm(id);
       return this.get(id);
-    }
-    requireVersion(invoice.version, version);
-    if (invoice.status !== 'review' && !reapply)
-      throw new ConflictException('Esta revisão não está mais disponível.');
-    const { parsed } = invoice.payload as { parsed: ParsedCardInvoice };
-    if (parsed.summaryOnly)
-      throw new ConflictException(
-        'Somente o resumo foi lido. A fatura ainda não pode ser confirmada.',
-      );
-    const purchases = parsed.lines.reduce((sum, line) => sum + line.amount, 0);
-    const breakdown = parsed.balanceBreakdown;
-    if (
-      purchases !== parsed.total &&
-      (!breakdown ||
-        purchases + breakdown.previousBalance - breakdown.paymentsAndCredits !== parsed.total)
-    )
-      throw new ConflictException(
-        'O total a pagar inclui ajustes que ainda precisam ser conciliados.',
-      );
-    await this.cardService.applyInvoice(
-      invoice.card_id,
-      invoice.bill_month,
-      parsed.total,
-      parsed.lines,
-      `${id}:${invoice.version}`,
-      async () => {
-        const existing = await this.imports.confirmedForMonth(invoice.card_id, invoice.bill_month);
-        if (existing && existing.id !== replacesInvoiceId)
-          throw new ConflictException(
-            `Já existe uma importação confirmada para ${invoice.bill_month}. Reabra a prévia e autorize a substituição, ou selecione outro mês.`,
-          );
-        if (replacesInvoiceId && existing?.id !== replacesInvoiceId)
-          throw new ConflictException(
-            'A importação confirmada mudou. Reabra a prévia antes de substituir.',
-          );
-        return this.candidates(parsed.lines, invoice.card_id, invoice.bill_month);
-      },
-      parsed.movements,
-    );
-    await this.imports.supersedeFrom(invoice.card_id, invoice.bill_month);
-    await this.imports.confirm(id);
-    return this.get(id);
+    });
   }
 
   async get(id: string) {

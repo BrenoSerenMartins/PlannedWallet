@@ -23,16 +23,94 @@ export class GoalsService {
     @Inject(ACCOUNT_READS) private readonly accounts: AccountReads,
     @Inject(COMMAND_RECEIPTS) private readonly receipts: CommandReceipts,
   ) {}
+  private async readAmount(
+    entity: 'savings_goals' | 'goal_allocations',
+    id: string,
+    plain: unknown,
+    ciphertext: object | null,
+  ) {
+    const [amount] = await this.db.restoreProtectedPayload(entity, id, [Number(plain)], ciphertext);
+    return amount;
+  }
+
+  private async insertAllocation(
+    eventId: string,
+    goalId: string,
+    accountId: string,
+    delta: number,
+    reverseOfId: string | null = null,
+    createdAt?: string,
+  ) {
+    const { ciphertext } = await this.db.prepareProtectedPayload('goal_allocations', eventId, [
+      delta,
+    ]);
+    await this.db.query(
+      `INSERT INTO wallet.goal_allocations(id,user_id,goal_id,account_id,delta_minor,reverse_of_id,
+        actor_id,created_at,amounts_ciphertext)
+       VALUES($1,$2,$3,$4,$5,$6,$7,coalesce($8::timestamptz,now()),$9)`,
+      [
+        eventId,
+        this.db.userId,
+        goalId,
+        accountId,
+        ciphertext ? null : delta,
+        reverseOfId,
+        this.db.actorId,
+        createdAt ?? null,
+        ciphertext,
+      ],
+    );
+  }
+
   private async records() {
-    const goals = await this.db.query(
-      'SELECT * FROM wallet.savings_goals WHERE user_id=$1 ORDER BY priority,created_at,id',
-      [this.db.userId],
-    );
-    const events = await this.db.query(
-      'SELECT * FROM wallet.goal_allocations WHERE user_id=$1 ORDER BY created_at,id',
-      [this.db.userId],
-    );
-    return { goals, events };
+    const goals = await this.db.query<{
+      id: string;
+      name: string;
+      target_minor: string | null;
+      amounts_ciphertext: object | null;
+      deadline: Date | null;
+      priority: number;
+      status: 'active' | 'completed' | 'archived';
+      version: number;
+    }>('SELECT * FROM wallet.savings_goals WHERE user_id=$1 ORDER BY priority,created_at,id', [
+      this.db.userId,
+    ]);
+    const events = await this.db.query<{
+      id: string;
+      goal_id: string;
+      account_id: string;
+      delta_minor: string | null;
+      amounts_ciphertext: object | null;
+      reverse_of_id: string | null;
+      created_at: Date;
+      actor_id: string;
+    }>('SELECT * FROM wallet.goal_allocations WHERE user_id=$1 ORDER BY created_at,id', [
+      this.db.userId,
+    ]);
+    return {
+      goals: await Promise.all(
+        goals.map(async (goal) => ({
+          ...goal,
+          target_minor: await this.readAmount(
+            'savings_goals',
+            goal.id,
+            goal.target_minor,
+            goal.amounts_ciphertext,
+          ),
+        })),
+      ),
+      events: await Promise.all(
+        events.map(async (event) => ({
+          ...event,
+          delta_minor: await this.readAmount(
+            'goal_allocations',
+            event.id,
+            event.delta_minor,
+            event.amounts_ciphertext,
+          ),
+        })),
+      ),
+    };
   }
   async summary() {
     const { goals, events } = await this.records();
@@ -118,6 +196,10 @@ export class GoalsService {
     if (!input.name.trim() || input.target <= 0)
       throw new UnprocessableEntityException('Informe um nome e valor alvo positivo.');
     exactAmount(input.target);
+    const recordId = id ?? randomUUID();
+    const { ciphertext } = await this.db.prepareProtectedPayload('savings_goals', recordId, [
+      input.target,
+    ]);
     if (id) {
       const g = await this.find(id, true);
       requireVersion(g.version, version);
@@ -127,29 +209,31 @@ export class GoalsService {
       )
         throw new ConflictException('Libere o dinheiro reservado antes de arquivar a meta.');
       await this.db.query(
-        'UPDATE wallet.savings_goals SET name=$3,target_minor=$4,deadline=$5,priority=$6,status=$7,version=version+1 WHERE user_id=$1 AND id=$2',
+        'UPDATE wallet.savings_goals SET name=$3,target_minor=$4,deadline=$5,priority=$6,status=$7,amounts_ciphertext=$8,version=version+1 WHERE user_id=$1 AND id=$2',
         [
           this.db.userId,
           id,
           input.name.trim(),
-          input.target,
+          ciphertext ? null : input.target,
           input.deadline ?? null,
           input.priority,
           input.status ?? g.status,
+          ciphertext,
         ],
       );
     } else {
-      id = randomUUID();
+      id = recordId;
       await this.db.query(
-        'INSERT INTO wallet.savings_goals(id,user_id,name,target_minor,deadline,priority,created_by) VALUES($1,$2,$3,$4,$5,$6,$7)',
+        'INSERT INTO wallet.savings_goals(id,user_id,name,target_minor,deadline,priority,created_by,amounts_ciphertext) VALUES($1,$2,$3,$4,$5,$6,$7,$8)',
         [
           id,
           this.db.userId,
           input.name.trim(),
-          input.target,
+          ciphertext ? null : input.target,
           input.deadline ?? null,
           input.priority,
           this.db.actorId,
+          ciphertext,
         ],
       );
     }
@@ -183,17 +267,11 @@ export class GoalsService {
             ? 'Saldo livre insuficiente para reservar.'
             : 'O valor supera a reserva desta meta na conta.',
         );
-      const eventId = randomUUID();
-      await this.db.query(
-        'INSERT INTO wallet.goal_allocations(id,user_id,goal_id,account_id,delta_minor,actor_id) VALUES($1,$2,$3,$4,$5,$6)',
-        [
-          eventId,
-          this.db.userId,
-          id,
-          account.id,
-          input.amount * (input.action === 'allocate' ? 1 : -1),
-          this.db.actorId,
-        ],
+      await this.insertAllocation(
+        randomUUID(),
+        id,
+        account.id,
+        input.amount * (input.action === 'allocate' ? 1 : -1),
       );
       await this.db.query(
         'UPDATE wallet.savings_goals SET version=version+1 WHERE user_id=$1 AND id=$2',
@@ -227,7 +305,12 @@ export class GoalsService {
           .find((g) => g.id === id)!
           .allocations.filter((e) => e.accountId === account.id)
           .reduce((n, e) => n + e.delta, 0),
-        delta = -Number(event.delta_minor);
+        delta = -(await this.readAmount(
+          'goal_allocations',
+          event.id,
+          event.delta_minor,
+          event.amounts_ciphertext,
+        ));
       if (
         (delta < 0 && held + delta < 0) ||
         (delta > 0 && delta > summary.accounts.find((a) => a.accountId === account.id)!.free)
@@ -235,10 +318,7 @@ export class GoalsService {
         throw new ConflictException(
           'As alocações posteriores ou o saldo da conta impedem desfazer esta operação.',
         );
-      await this.db.query(
-        'INSERT INTO wallet.goal_allocations(id,user_id,goal_id,account_id,delta_minor,reverse_of_id,actor_id) VALUES($1,$2,$3,$4,$5,$6,$7)',
-        [randomUUID(), this.db.userId, id, account.id, delta, eventId, this.db.actorId],
-      );
+      await this.insertAllocation(randomUUID(), id, account.id, delta, eventId);
       await this.db.query(
         'UPDATE wallet.savings_goals SET version=version+1 WHERE user_id=$1 AND id=$2',
         [this.db.userId, id],
@@ -252,27 +332,33 @@ export class GoalsService {
   async restoreManaged(data: GoalBackup, accounts: Map<string, string>) {
     for (const g of data.goals) {
       const id = randomUUID();
+      const { ciphertext } = await this.db.prepareProtectedPayload('savings_goals', id, [g.target]);
       await this.db.query(
-        'INSERT INTO wallet.savings_goals(id,user_id,name,target_minor,deadline,priority,status,created_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8)',
-        [id, this.db.userId, g.name, g.target, g.deadline, g.priority, g.status, this.db.actorId],
+        'INSERT INTO wallet.savings_goals(id,user_id,name,target_minor,deadline,priority,status,created_by,amounts_ciphertext) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)',
+        [
+          id,
+          this.db.userId,
+          g.name,
+          ciphertext ? null : g.target,
+          g.deadline,
+          g.priority,
+          g.status,
+          this.db.actorId,
+          ciphertext,
+        ],
       );
       const ids = new Map(g.allocations.map((e) => [e.id, randomUUID()]));
       for (const e of [
         ...g.allocations.filter((e) => !e.reverseOfId),
         ...g.allocations.filter((e) => e.reverseOfId),
       ])
-        await this.db.query(
-          'INSERT INTO wallet.goal_allocations(id,user_id,goal_id,account_id,delta_minor,reverse_of_id,actor_id,created_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8)',
-          [
-            ids.get(e.id),
-            this.db.userId,
-            id,
-            accounts.get(e.accountId),
-            e.delta,
-            e.reverseOfId ? ids.get(e.reverseOfId) : null,
-            this.db.actorId,
-            e.createdAt,
-          ],
+        await this.insertAllocation(
+          ids.get(e.id)!,
+          id,
+          accounts.get(e.accountId)!,
+          e.delta,
+          e.reverseOfId ? ids.get(e.reverseOfId)! : null,
+          e.createdAt,
         );
     }
   }

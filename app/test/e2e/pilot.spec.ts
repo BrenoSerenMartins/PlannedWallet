@@ -3935,10 +3935,59 @@ for (const width of [390, 1440])
     const history = page.getByRole('dialog', { name: 'Notificações', exact: true });
     await expect(history.getByText('Conta salva.', { exact: true })).toBeVisible();
     await history.getByRole('button', { name: 'Limpar notificações', exact: true }).click();
-    await expect(history.getByText('Nenhum aviso por aqui', { exact: true })).toBeVisible();
+    await expect(history.getByText('Nenhuma notificação', { exact: true })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
       true,
     );
+  });
+for (const width of [390, 1440])
+  test(`financial notifications keep alerts and controls visible at ${width}px`, async ({
+    page,
+  }) => {
+    await signedIn(page);
+    await page.setViewportSize({ width, height: 844 });
+    const alert = {
+      id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+      kind: 'bill',
+      title: 'Fatura Mercado Pago vence em 10/12/2026.',
+      href: '/cards',
+      createdAt: '2026-12-07T12:00:00Z',
+      readAt: null as string | null,
+    };
+    let dismissed = false;
+    await page.route('**/v1/alerts/sync', (route) =>
+      route.fulfill({
+        json: {
+          items: dismissed ? [] : [alert],
+          preferences: {
+            dueDays: 3,
+            budgetPercent: 80,
+            bills: true,
+            budgets: true,
+            negativeBalance: true,
+            goals: true,
+          },
+        },
+      }),
+    );
+    await page.route(`**/v1/alerts/${alert.id}`, (route) => {
+      if (route.request().postDataJSON().action === 'read') alert.readAt = alert.createdAt;
+      else dismissed = true;
+      return route.fulfill({ json: {} });
+    });
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Abrir notificações', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'Notificações', exact: true });
+    await expect(dialog.getByText(alert.title)).toBeVisible();
+    await expect(dialog.getByText('Nenhuma notificação', { exact: true })).toHaveCount(0);
+    await expect(dialog.getByRole('link', { name: 'Ver detalhes' })).toBeVisible();
+    await expectNoHorizontalOverflow(page);
+    await dialog.getByRole('button', { name: 'Marcar como lido' }).click();
+    await expect(dialog.getByRole('button', { name: 'Marcar como lido' })).toHaveCount(0);
+    await dialog.getByRole('button', { name: 'Dispensar alerta' }).click();
+    await expect(dialog.getByText('Nenhuma notificação', { exact: true })).toBeVisible();
+    await dialog.getByText('Preferências de alertas', { exact: true }).click();
+    await expect(dialog.getByRole('button', { name: 'Salvar preferências' })).toBeVisible();
   });
 test('notification timeout pauses while reading and dismissed feedback remains in session history', async ({
   page,
@@ -3973,7 +4022,7 @@ test('notification history is cleared when switching financial spaces', async ({
   const notifications = page.getByRole('dialog', { name: 'Notificações', exact: true });
   await expect(notifications).toBeVisible();
   await expect(notifications).not.toContainText('Conta salva.');
-  await expect(notifications.getByText('Nenhum aviso por aqui', { exact: true })).toBeVisible();
+  await expect(notifications.getByText('Nenhuma notificação', { exact: true })).toBeVisible();
 });
 test('keyboard tooltips dismiss before the dialog and preserve its close action', async ({
   page,

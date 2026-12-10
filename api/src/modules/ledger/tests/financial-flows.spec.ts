@@ -1,3 +1,4 @@
+import { readDailyTotals } from '../../../core/database/account-daily-totals.js';
 import { BalanceBasisService } from '../../accounts/services/balance-basis.service.js';
 import { BalanceBasisRepository } from '../../accounts/repositories/balance-basis.repository.js';
 import { CounterpartiesService } from '../../counterparties/services/counterparties.service.js';
@@ -19,7 +20,13 @@ import { DataExportService } from '../../data-export/services/data-export.servic
 import { RestoreRepository } from '../../data-export/repositories/restore.repository.js';
 import { ImportsService } from '../../imports/services/imports.service.js';
 import { ImportsRepository } from '../../imports/repositories/imports.repository.js';
+import { FinancialCryptoService } from '../../../core/crypto/financial-crypto.js';
+import type { TransactionActionEvent } from '../../../core/database/transaction-action.js';
 const db = new TestDatabase();
+const totalsCrypto = new FinancialCryptoService(db.service, {
+  appDataKey: Buffer.alloc(32, 7).toString('base64'),
+} as never);
+
 const balanceBasis = new BalanceBasisService(new BalanceBasisRepository(db.service));
 const accounts = new AccountsService(new AccountsRepository(db.service));
 const categories = new CategoriesService(new CategoriesRepository(db.service));
@@ -63,6 +70,7 @@ let first: string;
 let second: string;
 beforeAll(async () => {
   await db.initialize();
+  totalsCrypto.onModuleInit();
   await db.forUser(db.user, async () => {
     first = (
       await accounts.create({
@@ -102,8 +110,19 @@ describe('Financial integrity with PostgreSQL RLS', () => {
         description: 'Reserve',
         amount: 15000,
       };
+      const events: TransactionActionEvent[] = [];
+      const stop = db.service.onTransactionAction('transfer_recorded', (event) => {
+        events.push(event);
+      });
       const transfer = await ledger.transfer(input, 'transfer-one');
       expect(await ledger.transfer(input, 'transfer-one')).toEqual(transfer);
+      stop();
+      expect(events).toHaveLength(1);
+      expect(events[0].changes).toHaveLength(2);
+      expect(events[0].changes.map((change) => change.after?.amountMinor).sort()).toEqual([
+        '-15000',
+        '15000',
+      ]);
       expect((await accounts.find(first)).balance).toBe(45000);
       expect((await accounts.find(second)).balance).toBe(15000);
       expect(await ledger.summary('2026-01-01', '2026-02-01')).toEqual({
@@ -218,8 +237,15 @@ describe('Financial integrity with PostgreSQL RLS', () => {
         );
       const review = await imports.preview(id);
       expect(review.items.length).toBe(2);
+      const events: TransactionActionEvent[] = [];
+      const stop = db.service.onTransactionAction('statement_import_confirmed', (event) => {
+        events.push(event);
+      });
       const confirmed = await imports.confirm(id, review.version, 'import-one');
       expect(await imports.confirm(id, review.version, 'import-one')).toEqual(confirmed);
+      stop();
+      expect(events).toHaveLength(1);
+      expect(events[0].changes).toHaveLength(2);
       expect(
         (await ledger.exportRecords()).filter((t) => t.sourceOperationId === 'same-reference'),
       ).toHaveLength(2);
@@ -477,4 +503,552 @@ it('creates and renames accounts without starting fields while preserving legacy
       balance: 5500,
     });
   });
+});
+
+it('keeps each daily total equal to the active movements after financial workflows', async () => {
+  await db.forUser(db.user, async () => {
+    const input = {
+      accountId: first,
+      transactionDate: '2026-11-02',
+      description: 'Rollup integrity check',
+      amount: -2100,
+      transactionType: 'expense' as const,
+    };
+    const item = await ledger.create(input);
+    await ledger.update(item.id, { ...input, amount: -3200, transactionDate: '2026-11-03' }, '1');
+    const reversed = await ledger.create({ ...input, description: 'Reversed private movement' });
+    const crypto = new FinancialCryptoService(db.service, {
+      appDataKey: Buffer.alloc(32, 7).toString('base64'),
+    } as never);
+    const repo = new LedgerRepository(db.service, crypto);
+    await db.service.query(
+      'UPDATE wallet.transactions SET merchant=$2,counterparty=$3 WHERE id=$1',
+      [reversed.id, 'Private shop', 'Private counterparty'],
+    );
+    while (await repo.migrateTransactionLabels(true)) {
+      // Convert all active label batches.
+    }
+    const [active] = await db.service.query(
+      'SELECT merchant,counterparty,labels_ciphertext FROM wallet.transactions WHERE id=$1',
+      [reversed.id],
+    );
+    expect(active.merchant).toBeNull();
+    expect(active.counterparty).toBeNull();
+    expect(active.labels_ciphertext.v).toBe(2);
+    expect(await repo.find(reversed.id)).toMatchObject({
+      merchant: 'Private shop',
+      counterparty: 'Private counterparty',
+    });
+    const protectedLedger = new LedgerService(
+      repo,
+      accounts,
+      categories,
+      new IdempotencyService(db.service),
+      counterparties,
+      balanceBasis,
+    );
+    await protectedLedger.reverse(reversed.id, '1');
+
+    while (await repo.migrateReversedTransactions(true)) {
+      // Convert all batches in the test workspace.
+    }
+    const [stored] = await db.service.query(
+      'SELECT amount_minor,description,financial_ciphertext FROM wallet.transactions WHERE id=$1',
+      [reversed.id],
+    );
+    expect(stored.amount_minor).toBeNull();
+    expect(stored.description).toBeNull();
+    expect(stored.financial_ciphertext.v).toBe(2);
+
+    const balanceBefore = await repo.balanceBefore(first, '2026-12-01');
+    const summaryBefore = await repo.summary('2026-11-01', '2026-12-01');
+    const monthlyBefore = await repo.monthlySummary('2026-11-01', '2026-12-01');
+    const planningBefore = await repo.planningActuals('2026-11-01', '2026-12-01');
+    const accountBefore = await accounts.find(first);
+    while (await crypto.migrateDailyTotals(true)) {
+      // Convert all recorded totals for this workspace.
+    }
+    const [daily] = await db.service.query(
+      "SELECT amount_minor,inflow_minor,outflow_minor,amounts_ciphertext FROM wallet.ledger_daily_totals WHERE account_id=$1 AND transaction_date='2026-11-03'",
+      [first],
+    );
+    expect(daily).toMatchObject({ amount_minor: null, inflow_minor: null, outflow_minor: null });
+    expect(daily.amounts_ciphertext.v).toBe(2);
+    expect(await repo.balanceBefore(first, '2026-12-01')).toBe(balanceBefore);
+    const totalId = [first, '2026-11-03'];
+    const changeCiphertext = (value: unknown) =>
+      db.service.query(
+        'UPDATE wallet.ledger_daily_totals SET amounts_ciphertext=$3 WHERE account_id=$1 AND transaction_date=$2',
+        [...totalId, value],
+      );
+    await changeCiphertext({
+      ...daily.amounts_ciphertext,
+      data: Buffer.from('changed').toString('base64'),
+    });
+    await expect(repo.balanceBefore(first, '2026-12-01')).rejects.toThrow();
+    await expect(accounts.find(first)).rejects.toThrow();
+    await expect(new BalanceBasisRepository(db.service).state(first)).rejects.toThrow();
+    await expect(repo.summary('2026-11-01', '2026-12-01')).rejects.toThrow();
+    await expect(repo.monthlySummary('2026-11-01', '2026-12-01')).rejects.toThrow();
+    await expect(repo.planningActuals('2026-11-01', '2026-12-01')).rejects.toThrow();
+    await changeCiphertext(daily.amounts_ciphertext);
+
+    expect(await repo.summary('2026-11-01', '2026-12-01')).toEqual(summaryBefore);
+    expect(await repo.monthlySummary('2026-11-01', '2026-12-01')).toEqual(monthlyBefore);
+    expect(await repo.planningActuals('2026-11-01', '2026-12-01')).toEqual(planningBefore);
+    expect((await accounts.find(first)).balance).toBe(accountBefore.balance);
+    expect((await new BalanceBasisRepository(db.service).state(first))?.balance).toBe(
+      accountBefore.balance,
+    );
+
+    const expected = await db.service.query(
+      `SELECT transaction_date::text AS day,account_id AS "accountId",transaction_type AS type,
+              category_id AS "categoryId",sum(amount_minor)::text AS amount,
+              sum(greatest(amount_minor,0))::text AS inflow,
+              sum(greatest(-amount_minor,0))::text AS outflow,count(*)::text AS count
+       FROM wallet.transactions WHERE reversed_at IS NULL
+       GROUP BY transaction_date,account_id,transaction_type,category_id`,
+    );
+    const observed = (await readDailyTotals(db.service)).map(({ nextMonth: _, ...total }) => ({
+      ...total,
+      amount: String(total.amount),
+      inflow: String(total.inflow),
+      outflow: String(total.outflow),
+      count: String(total.count),
+    }));
+    expect(observed).toHaveLength(expected.length);
+    expect(observed).toEqual(expect.arrayContaining(expected));
+    while (await crypto.migrateDailyTotals(false)) {
+      // Restore the original storage mode.
+    }
+    expect(await repo.balanceBefore(first, '2026-12-01')).toBe(balanceBefore);
+
+    while (await repo.migrateReversedTransactions(false)) {
+      // Restore the original storage format.
+    }
+    const [restored] = await db.service.query(
+      'SELECT amount_minor,description,reversed_at,merchant,counterparty FROM wallet.transactions WHERE id=$1',
+      [reversed.id],
+    );
+    expect(Number(restored.amount_minor)).toBe(input.amount);
+    expect(restored.description).toBe('Reversed private movement');
+    expect(restored.reversed_at).toBeTruthy();
+    expect(restored.merchant).toBe('Private shop');
+    expect(restored.counterparty).toBe('Private counterparty');
+    while (await repo.migrateTransactionLabels(false)) {
+      // Restore any other label batches from the test workspace.
+    }
+  });
+});
+
+it('reseals a previously encrypted daily total before committing a movement edit', async () => {
+  const input = {
+    accountId: first,
+    transactionDate: '2027-01-05',
+    description: 'Reseal total',
+    amount: -2300,
+    transactionType: 'expense' as const,
+  };
+
+  const transaction = await db.forUser(db.user, async () => {
+    const transaction = await ledger.create(input);
+    while (await totalsCrypto.migrateDailyTotals(true)) {
+      // Convert all pages in this workspace.
+    }
+    return transaction;
+  });
+  await db.forUser(db.user, async () => {
+    const startingTotals = await readDailyTotals(db.service, [first], '2027-01-06');
+    const sum = (rows: typeof startingTotals) =>
+      rows.reduce((total, row) => total + row.amount, 0n);
+    await db.service.runTransactionAction('transaction_updated', async () => {
+      await ledger.update(transaction.id, { ...input, amount: -3800 }, String(transaction.version));
+      expect(sum(await readDailyTotals(db.service, [first], '2027-01-06'))).toBe(
+        sum(startingTotals) - 1500n,
+      );
+    });
+    expect(sum(await readDailyTotals(db.service, [first], '2027-01-06'))).toBe(
+      sum(startingTotals) - 1500n,
+    );
+  });
+  await db.forUser(db.user, async () => {
+    const [total] = await db.service.query(
+      'SELECT amount_minor,amounts_ciphertext FROM wallet.ledger_daily_totals WHERE account_id=$1 AND transaction_date=$2',
+      [first, input.transactionDate],
+    );
+    expect(total.amount_minor).toBeNull();
+    const key = JSON.stringify([input.transactionDate, first, input.transactionType, null]);
+    await expect(
+      totalsCrypto.decrypt(
+        db.service.workspaceId,
+        'ledger-daily-total',
+        key,
+        total.amounts_ciphertext,
+      ),
+    ).resolves.toEqual(['-3800', '0', '3800']);
+    expect(await db.service.query('SELECT id FROM wallet.daily_total_reseal_queue')).toHaveLength(
+      0,
+    );
+    while (await totalsCrypto.migrateDailyTotals(false)) {
+      // Restore the original storage mode for the shared fixtures.
+    }
+  });
+});
+
+it('creates encrypted daily groups and moves and removes their totals with the movement', async () => {
+  const [workspace] = (
+    await db.engine.query<{ id: string }>(
+      'SELECT id FROM wallet.workspaces WHERE user_id=$1 AND is_default',
+      [db.user],
+    )
+  ).rows;
+  await db.engine.query('UPDATE wallet.workspaces SET encrypt_financial_writes=true WHERE id=$1', [
+    workspace.id,
+  ]);
+  const readStoredTotals = () =>
+    db.forUser(db.user, () =>
+      db.service.query(
+        `SELECT transaction_date::text AS day,amount_minor,amounts_ciphertext,entry_count::text AS count
+         FROM wallet.ledger_daily_totals WHERE account_id=$1 AND transaction_date BETWEEN '2027-02-01' AND '2027-02-02'
+         ORDER BY transaction_date`,
+        [first],
+      ),
+    );
+
+  try {
+    const input = {
+      accountId: first,
+      transactionDate: '2027-02-01',
+      description: 'Encrypted daily group',
+      amount: -2300,
+      transactionType: 'expense' as const,
+    };
+    const transaction = await db.forUser(db.user, async () => {
+      const repo = new LedgerRepository(db.service);
+      const start = await repo.balanceBefore(first, '2027-02-02');
+      return db.service.runTransactionAction('transaction_created', async () => {
+        const created = await ledger.create(input);
+        expect(await repo.balanceBefore(first, '2027-02-02')).toBe(start - 2300);
+        const [stored] = await db.service.query(
+          'SELECT amount_minor,amount_ciphertext FROM wallet.transactions WHERE id=$1',
+          [created.id],
+        );
+        expect(stored).toMatchObject({ amount_minor: null, amount_ciphertext: { v: 2 } });
+        expect((await ledger.find(created.id)).amount).toBe(-2300);
+        return created;
+      });
+    });
+    expect(await readStoredTotals()).toEqual([
+      { day: '2027-02-01', amount_minor: null, amounts_ciphertext: expect.any(Object), count: '1' },
+    ]);
+    const moved = await db.forUser(db.user, () =>
+      ledger.update(
+        transaction.id,
+        { ...input, transactionDate: '2027-02-02', amount: -2500 },
+        String(transaction.version),
+      ),
+    );
+    expect(await readStoredTotals()).toEqual([
+      { day: '2027-02-02', amount_minor: null, amounts_ciphertext: expect.any(Object), count: '1' },
+    ]);
+    await db.forUser(db.user, () => ledger.reverse(transaction.id, String(moved!.version)));
+    expect(await readStoredTotals()).toEqual([]);
+  } finally {
+    await db.engine.query(
+      'UPDATE wallet.workspaces SET encrypt_financial_writes=false WHERE id=$1',
+      [workspace.id],
+    );
+  }
+});
+
+it('caps refunds against an encrypted active amount and preserves net expenses', async () => {
+  const [workspace] = (
+    await db.engine.query<{ id: string }>(
+      'SELECT id FROM wallet.workspaces WHERE user_id=$1 AND is_default',
+      [db.user],
+    )
+  ).rows;
+  await db.engine.query('UPDATE wallet.workspaces SET encrypt_financial_writes=true WHERE id=$1', [
+    workspace.id,
+  ]);
+  try {
+    await db.forUser(db.user, async () => {
+      const repo = new LedgerRepository(db.service);
+      const input = {
+        accountId: first,
+        description: 'Encrypted expense',
+        transactionDate: '2027-02-18',
+        amount: -2000,
+        transactionType: 'expense' as const,
+      };
+      const original = await ledger.create(input);
+      const refund = await ledger.create({
+        ...input,
+        description: 'Encrypted refund',
+        amount: 750,
+        categoryId: original.categoryId,
+        refundOfId: original.id,
+      });
+      expect(await repo.refundedAmount(original.id)).toBe(750);
+      const origins = await new ImportReconciliationRepository(db.service).refundOrigins(
+        first,
+        '2027-02-18',
+      );
+      expect(origins.find((origin) => origin.id === original.id)).toMatchObject({
+        amount: -2000,
+        remaining: 1250,
+      });
+      expect(
+        (await repo.budgetActivity('2027-02-18', '2027-02-19')).find(
+          (row) => row.accountId === first,
+        )?.expense,
+      ).toBe(1250);
+      await expect(
+        ledger.create({
+          ...input,
+          amount: 1300,
+          categoryId: original.categoryId,
+          refundOfId: original.id,
+        }),
+      ).rejects.toThrow('valor da operação original');
+      await ledger.reverse(refund.id, String(refund.version));
+      expect(await repo.refundedAmount(original.id)).toBe(0);
+    });
+  } finally {
+    await db.engine.query(
+      'UPDATE wallet.workspaces SET encrypt_financial_writes=false WHERE id=$1',
+      [workspace.id],
+    );
+  }
+});
+
+it('rolls back the movement and total if a transaction action handler fails', async () => {
+  const failed = db.service.onTransactionAction('transaction_created', () => {
+    throw new Error('Action handler failed');
+  });
+  try {
+    await expect(
+      db.forUser(db.user, () =>
+        ledger.create({
+          accountId: first,
+          transactionDate: '2027-03-05',
+          description: 'Rejected event',
+          amount: -1000,
+          transactionType: 'expense',
+        }),
+      ),
+    ).rejects.toThrow('Action handler failed');
+  } finally {
+    failed();
+  }
+  await db.forUser(db.user, async () => {
+    expect(
+      await db.service.query(
+        "SELECT id FROM wallet.transactions WHERE description='Rejected event'",
+      ),
+    ).toHaveLength(0);
+    expect(
+      await db.service.query(
+        "SELECT 1 FROM wallet.ledger_daily_totals WHERE transaction_date='2027-03-05' AND account_id=$1",
+        [first],
+      ),
+    ).toHaveLength(0);
+  });
+});
+
+it('applies an action to persisted totals once while exposing its pending balance inside the action', async () => {
+  const day = '2027-04-10';
+  const totals = () =>
+    db.service.query(
+      'SELECT amount_minor::text AS amount,entry_count::text AS count FROM wallet.ledger_daily_totals WHERE account_id=$1 AND transaction_date=$2',
+      [first, day],
+    );
+  let dispatched = 0;
+  const stop = db.service.onTransactionAction('transaction_created', async (event) => {
+    dispatched++;
+    expect(event.changes).toHaveLength(2);
+    expect(await totals()).toEqual([{ amount: '-3600', count: '2' }]);
+  });
+  try {
+    await db.forUser(db.user, async () => {
+      const repo = new LedgerRepository(db.service);
+      const start = await repo.balanceBefore(first, '2027-04-11');
+      await db.service.runTransactionAction('transaction_created', async () => {
+        for (const amount of [-1300, -2300])
+          await ledger.create({
+            accountId: first,
+            transactionDate: day,
+            description: 'Batch totals',
+            amount,
+            transactionType: 'expense',
+          });
+        expect(await totals()).toEqual([]);
+        expect(await repo.balanceBefore(first, '2027-04-11')).toBe(start - 3600);
+      });
+      expect(await totals()).toEqual([{ amount: '-3600', count: '2' }]);
+    });
+    expect(dispatched).toBe(1);
+  } finally {
+    stop();
+  }
+});
+
+it('keeps statement balances and items protected through reprocessing and confirmation', async () => {
+  const {
+    rows: [workspace],
+  } = await db.engine.query<{ id: string }>(
+    'SELECT id FROM wallet.workspaces WHERE user_id=$1 AND is_default',
+    [db.user],
+  );
+  await db.engine.query('UPDATE wallet.workspaces SET encrypt_financial_writes=true WHERE id=$1', [
+    workspace.id,
+  ]);
+  try {
+    await db.forUser(db.user, async () => {
+      const repo = new ImportsRepository(db.service);
+      const openingBalance = (await accounts.find(first)).balance;
+      const statement = { openingBalance, closingBalance: openingBalance + 500, items: [] };
+      const id = await repo.create(first, 'protected-balances', 'statement.pdf', 'test', statement);
+      const item = {
+        sourceRow: 1,
+        sourcePage: 1,
+        transactionDate: '2027-03-01',
+        description: 'Protected statement',
+        amount: 500,
+        balanceAfter: openingBalance + 500,
+        transactionType: 'income' as const,
+        sourceOperationId: 'protected-1',
+      };
+      await repo.addItem(id, item, false);
+      const [original] = await repo.items(id);
+      expect(original).toMatchObject({ description: item.description, amount: 500 });
+      await repo.replaceUnconfirmedSource(
+        id,
+        { ...statement, closingBalance: openingBalance + 750 },
+        [
+          {
+            ...item,
+            id: original.id,
+            selected: true,
+            duplicateCandidate: false,
+            categoryId: null,
+            amount: 750,
+            balanceAfter: openingBalance + 750,
+          },
+        ],
+        'test-v2',
+      );
+      const preview = await imports.preview(id);
+      expect(preview).toMatchObject({ openingBalance, closingBalance: openingBalance + 750 });
+      await imports.confirm(id, preview.version, randomUUID());
+      const [stored] = await db.service.query(
+        'SELECT opening_balance_minor,closing_balance_minor,amounts_ciphertext FROM wallet.import_batches WHERE id=$1',
+        [id],
+      );
+      expect(stored).toMatchObject({
+        opening_balance_minor: null,
+        closing_balance_minor: null,
+        amounts_ciphertext: { v: 2 },
+      });
+      const [storedItem] = await db.service.query(
+        'SELECT amount_minor,description,balance_after_minor,report_metadata,financial_ciphertext FROM wallet.import_items WHERE id=$1',
+        [original.id],
+      );
+      expect(storedItem).toMatchObject({
+        amount_minor: null,
+        description: null,
+        balance_after_minor: null,
+        report_metadata: null,
+        financial_ciphertext: { v: 2 },
+      });
+      const reconciliation = new ImportReconciliationRepository(db.service);
+      const candidates = await reconciliation.candidates(
+        first,
+        ['protected-1'],
+        '2027-03-01',
+        '2027-03-01',
+      );
+      expect(candidates).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            reference: 'protected-1',
+            amount: 750,
+            modified: false,
+            source: expect.objectContaining({
+              description: item.description,
+              balance: openingBalance + 750,
+            }),
+          }),
+        ]),
+      );
+      const matched = candidates.find((candidate) => candidate.reference === 'protected-1')!;
+      const ledgerRepository = new LedgerRepository(db.service);
+      const evidence = matched.source!;
+      await ledgerRepository.recordEvidence(matched.id, first, evidence);
+      const [storedTransaction] = await db.service.query(
+        'SELECT description,description_ciphertext,amount_minor,amount_ciphertext FROM wallet.transactions WHERE id=$1',
+        [matched.id],
+      );
+      expect(storedTransaction).toMatchObject({
+        description: null,
+        description_ciphertext: { v: 2 },
+        amount_minor: null,
+        amount_ciphertext: { v: 2 },
+      });
+      const [storedEvidence] = await db.service.query(
+        'SELECT source_data,source_ciphertext FROM wallet.transaction_sources WHERE transaction_id=$1',
+        [matched.id],
+      );
+      expect(storedEvidence.source_data).toEqual({
+        reportType: 'account_statement',
+        reference: 'protected-1',
+        date: '2027-03-01',
+      });
+      expect(storedEvidence.source_ciphertext).toMatchObject({ v: 2 });
+      expect(await ledgerRepository.evidence(matched.id)).toContainEqual(
+        expect.objectContaining(evidence),
+      );
+      const filtered = await ledgerRepository.list({
+        accountId: first,
+        search: 'protected statement',
+        reconciliation: 'reconciled',
+        limit: 10,
+      });
+      expect(filtered.items).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            id: matched.id,
+            description: item.description,
+            reconciliationStatus: 'reconciled',
+          }),
+        ]),
+      );
+      expect(
+        (await reconciliation.candidates(first, ['protected-1'], '2027-03-01', '2027-03-01')).find(
+          (candidate) => candidate.id === matched.id,
+        )?.evidence[0].data,
+      ).toMatchObject(evidence);
+      const balanceBasis = new BalanceBasisRepository(db.service);
+      expect(await balanceBasis.coveredMismatch(first, '2027-03-01')).toBe(false);
+      const reference = await new BalanceBasisRepository(db.service).statement(first, id);
+      expect(reference).toMatchObject({ opening: openingBalance, complete: true });
+      await ledgerRepository.update(matched.id, {
+        accountId: first,
+        transactionDate: '2027-03-01',
+        amount: 700,
+        description: 'Edited protected statement',
+        transactionType: 'income',
+      });
+      expect(await balanceBasis.coveredMismatch(first, '2027-03-01')).toBe(true);
+      expect(await ledgerRepository.find(matched.id)).toMatchObject({
+        description: 'Edited protected statement',
+        reconciliationStatus: 'pending',
+      });
+    });
+  } finally {
+    await db.engine.query(
+      'UPDATE wallet.workspaces SET encrypt_financial_writes=false WHERE id=$1',
+      [workspace.id],
+    );
+  }
 });

@@ -485,120 +485,124 @@ export class ImportsService {
     return this.preview(id);
   }
   async confirm(id: string, version: number, key: string) {
-    return this.receipts.execute('import-confirm', key, { id, version }, async () => {
-      const first = await this.get(id);
-      const accountBefore = await this.accounts.find(first.account_id, true);
-      const batch = await this.get(id, true);
-      if (batch.status === 'confirmed') return { id, status: 'confirmed' };
-      this.assertDraft(batch);
-      requireVersion(batch.version, version);
-      const preview = await this.preview(id);
-      const selected = preview.items.filter((i) => i.selected);
-      const skippedDuplicates = preview.items.filter((i) => i.duplicateLocked).length;
-      const creating = selected.filter((item) => item.action === 'create');
-      if (selected.some((item) => item.action === 'review'))
-        throw new ConflictException('Resolva as pendências de conciliação antes de confirmar.');
-      if (!selected.length && !skippedDuplicates)
-        throw new UnprocessableEntityException('Selecione ao menos um movimento.');
-      if (creating.some((i) => i.transactionType === 'unclassified'))
-        throw new UnprocessableEntityException(
-          'Classifique os movimentos novos antes de confirmar.',
-        );
-      await this.repository.applyAutomaticTypes(id, preview.items);
-      for (const item of preview.items.filter(
-        (item) => item.selected || item.action === 'recorded',
-      )) {
-        if (item.linkedTransactionId) {
-          if (item.refundOfId)
-            await this.ledger.attachRefund(item.linkedTransactionId, item.refundOfId);
-          if (item.originalSource)
-            await this.ledger.recordEvidence(
+    return this.repository.runTransactionAction('statement_import_confirmed', async () => {
+      return this.receipts.execute('import-confirm', key, { id, version }, async () => {
+        const first = await this.get(id);
+        const accountBefore = await this.accounts.find(first.account_id, true);
+        const batch = await this.get(id, true);
+        if (batch.status === 'confirmed') return { id, status: 'confirmed' };
+        this.assertDraft(batch);
+        requireVersion(batch.version, version);
+        const preview = await this.preview(id);
+        const selected = preview.items.filter((i) => i.selected);
+        const skippedDuplicates = preview.items.filter((i) => i.duplicateLocked).length;
+        const creating = selected.filter((item) => item.action === 'create');
+        if (selected.some((item) => item.action === 'review'))
+          throw new ConflictException('Resolva as pendências de conciliação antes de confirmar.');
+        if (!selected.length && !skippedDuplicates)
+          throw new UnprocessableEntityException('Selecione ao menos um movimento.');
+        if (creating.some((i) => i.transactionType === 'unclassified'))
+          throw new UnprocessableEntityException(
+            'Classifique os movimentos novos antes de confirmar.',
+          );
+        await this.repository.applyAutomaticTypes(id, preview.items);
+        for (const item of preview.items.filter(
+          (item) => item.selected || item.action === 'recorded',
+        )) {
+          if (item.linkedTransactionId) {
+            if (item.refundOfId)
+              await this.ledger.attachRefund(item.linkedTransactionId, item.refundOfId);
+            if (item.originalSource)
+              await this.ledger.recordEvidence(
+                item.linkedTransactionId,
+                batch.account_id,
+                item.originalSource,
+              );
+            if (item.sourceEvidence)
+              await this.ledger.recordEvidence(
+                item.linkedTransactionId,
+                batch.account_id,
+                item.sourceEvidence,
+              );
+            if (item.cardId && item.cardBillMonth) {
+              if (!this.cardPayments)
+                throw new ConflictException('O vínculo de fatura está indisponível.');
+              await this.cardPayments.linkImportedPayment(
+                item.cardId,
+                item.cardBillMonth,
+                item.linkedTransactionId,
+                item.id,
+              );
+            }
+            await this.reconciliation.link(
+              id,
+              item.id,
               item.linkedTransactionId,
-              batch.account_id,
-              item.originalSource,
-            );
-          if (item.sourceEvidence)
-            await this.ledger.recordEvidence(
-              item.linkedTransactionId,
-              batch.account_id,
               item.sourceEvidence,
             );
+            continue;
+          }
+          const created = await this.ledger.create(
+            {
+              accountId: batch.account_id,
+              deferBalanceRefresh: true,
+              sourceKind: batch.report_type,
+              sourceStoreId: item.metadata?.storeId,
+              counterpartyName: item.counterpartyName ?? undefined,
+              rememberCategory: item.cardId ? false : item.rememberCategory,
+              rememberCounterparty: item.rememberCounterparty,
+              counterpartyId: item.counterpartyId ?? undefined,
+              classificationRuleId: item.classificationRuleId,
+              categoryChoiceExplicit: item.categoryChoiceExplicit,
+              categoryId: item.cardId ? null : item.categoryId,
+              refundOfId: item.refundOfId,
+              transactionDate: item.transactionDate,
+              description: item.description,
+              amount: item.amount,
+              transactionType: item.transactionType,
+              sourceOperationId: item.sourceOperationId,
+              importBatchId: id,
+              sourceRow: item.sourceRow,
+            },
+            true,
+          );
+          if (item.sourceEvidence)
+            await this.ledger.recordEvidence(created.id, batch.account_id, item.sourceEvidence);
           if (item.cardId && item.cardBillMonth) {
             if (!this.cardPayments)
               throw new ConflictException('O vínculo de fatura está indisponível.');
             await this.cardPayments.linkImportedPayment(
               item.cardId,
               item.cardBillMonth,
-              item.linkedTransactionId,
+              created.id,
               item.id,
             );
           }
-          await this.reconciliation.link(
-            id,
-            item.id,
-            item.linkedTransactionId,
-            item.sourceEvidence,
-          );
-          continue;
+          await this.reconciliation.link(id, item.id, created.id, item.sourceEvidence);
         }
-        const created = await this.ledger.create(
-          {
-            accountId: batch.account_id,
-            deferBalanceRefresh: true,
-            sourceKind: batch.report_type,
-            sourceStoreId: item.metadata?.storeId,
-            counterpartyName: item.counterpartyName ?? undefined,
-            rememberCategory: item.cardId ? false : item.rememberCategory,
-            rememberCounterparty: item.rememberCounterparty,
-            counterpartyId: item.counterpartyId ?? undefined,
-            classificationRuleId: item.classificationRuleId,
-            categoryChoiceExplicit: item.categoryChoiceExplicit,
-            categoryId: item.cardId ? null : item.categoryId,
-            refundOfId: item.refundOfId,
-            transactionDate: item.transactionDate,
-            description: item.description,
-            amount: item.amount,
-            transactionType: item.transactionType,
-            sourceOperationId: item.sourceOperationId,
-            importBatchId: id,
-            sourceRow: item.sourceRow,
-          },
-          true,
+        // Rebase once after all rows/evidence are written, under the existing account lock.
+        await this.balanceBasis.refresh(
+          batch.account_id,
+          creating.some(
+            (item) => item.transactionDate === accountBefore.balanceBasis?.referenceDate,
+          )
+            ? accountBefore.balanceBasis?.referenceDate
+            : undefined,
         );
-        if (item.sourceEvidence)
-          await this.ledger.recordEvidence(created.id, batch.account_id, item.sourceEvidence);
-        if (item.cardId && item.cardBillMonth) {
-          if (!this.cardPayments)
-            throw new ConflictException('O vínculo de fatura está indisponível.');
-          await this.cardPayments.linkImportedPayment(
-            item.cardId,
-            item.cardBillMonth,
-            created.id,
-            item.id,
-          );
-        }
-        await this.reconciliation.link(id, item.id, created.id, item.sourceEvidence);
-      }
-      // Rebase once after all rows/evidence are written, under the existing account lock.
-      await this.balanceBasis.refresh(
-        batch.account_id,
-        creating.some((item) => item.transactionDate === accountBefore.balanceBasis?.referenceDate)
-          ? accountBefore.balanceBasis?.referenceDate
-          : undefined,
-      );
-      await this.repository.mark(id, 'confirmed');
-      const balanceBasisResult = await this.balanceBasis.considerStatement(batch.account_id, id);
-      return {
-        id,
-        status: 'confirmed',
-        balanceBasis: balanceBasisResult,
-        balanceBefore: accountBefore.balance,
-        balanceAfter: (await this.accounts.find(batch.account_id)).balance,
-        referenceStatus: balanceBasisResult.status,
-        count: creating.length,
-        reconciled: selected.length - creating.length,
-        skippedDuplicates,
-      };
+        await this.repository.mark(id, 'confirmed');
+        const balanceBasisResult = await this.balanceBasis.considerStatement(batch.account_id, id);
+        return {
+          id,
+          status: 'confirmed',
+          balanceBasis: balanceBasisResult,
+          balanceBefore: accountBefore.balance,
+          balanceAfter: (await this.accounts.find(batch.account_id)).balance,
+          referenceStatus: balanceBasisResult.status,
+          count: creating.length,
+          reconciled: selected.length - creating.length,
+          skippedDuplicates,
+        };
+      });
     });
   }
   async retainHistory(id: string, version: number) {
@@ -620,17 +624,19 @@ export class ImportsService {
     return this.preview(id);
   }
   async reverse(id: string, version: string) {
-    const initial = await this.get(id);
-    await this.accounts.find(initial.account_id, true);
-    const batch = await this.get(id, true);
-    requireVersion(batch.version, version);
-    if (batch.status !== 'confirmed')
-      throw new ConflictException('Somente uma importação confirmada pode ser desfeita.');
-    await this.ledger.reverseBatch(id);
-    await this.ledger.removeBatchEvidence(id);
-    await this.repository.mark(id, 'reversed');
-    await this.balanceBasis.removeStatement(batch.account_id, id);
-    await this.balanceBasis.refresh(batch.account_id);
-    return { id, status: 'reversed' };
+    return this.repository.runTransactionAction('statement_import_reversed', async () => {
+      const initial = await this.get(id);
+      await this.accounts.find(initial.account_id, true);
+      const batch = await this.get(id, true);
+      requireVersion(batch.version, version);
+      if (batch.status !== 'confirmed')
+        throw new ConflictException('Somente uma importação confirmada pode ser desfeita.');
+      await this.ledger.reverseBatch(id);
+      await this.ledger.removeBatchEvidence(id);
+      await this.repository.mark(id, 'reversed');
+      await this.balanceBasis.removeStatement(batch.account_id, id);
+      await this.balanceBasis.refresh(batch.account_id);
+      return { id, status: 'reversed' };
+    });
   }
 }

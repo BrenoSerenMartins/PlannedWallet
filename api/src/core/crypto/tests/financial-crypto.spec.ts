@@ -54,3 +54,17 @@ describe('financial envelope encryption', () => {
     await expect(service.decrypt('workspace-a', 'invoice', 'record-a', tampered)).rejects.toThrow();
   });
 });
+
+it('uses the selected write format and reads mixed records independently of the write setting', async () => {
+  const { service } = cryptoHarness('owner-a', Buffer.alloc(32, 8).toString('base64'));
+  const record = { entity: 'transaction', recordId: 'record-a' };
+  const value = { description: 'Compra', amount: -500, reconciled: false };
+  const plain = await service.encodeForStorage({ ...record, value, encrypted: false });
+  const sealed = await service.encodeForStorage({ ...record, value, encrypted: true });
+
+  expect(plain).toEqual({ plain: value, ciphertext: null });
+  expect(sealed.plain).toBeNull();
+  expect(sealed.ciphertext?.v).toBe(2);
+  expect(await service.decodeFromStorage({ ...record, ...plain })).toEqual(value);
+  expect(await service.decodeFromStorage({ ...record, ...sealed })).toEqual(value);
+});

@@ -2,12 +2,18 @@ import { Inject, Injectable } from '@nestjs/common';
 import { DatabaseService } from '../../../core/database/index.js';
 import { FinancialCryptoService } from '../../../core/crypto/financial-crypto.js';
 
+import type { TransactionActionType } from '../../../core/database/transaction-action.js';
 @Injectable()
 export class CardInvoiceImportsRepository {
   constructor(
     @Inject(DatabaseService) private readonly db: DatabaseService,
     @Inject(FinancialCryptoService) private readonly crypto: FinancialCryptoService,
   ) {}
+
+  runTransactionAction<T>(type: TransactionActionType, action: () => Promise<T>) {
+    return this.db.runTransactionAction(type, action);
+  }
+
   async save(
     id: string,
     cardId: string,

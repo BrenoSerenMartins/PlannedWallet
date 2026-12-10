@@ -1,3 +1,5 @@
+import { Bell, Check, ChevronDown, ChevronRight, Settings2, X } from 'lucide-react';
+import { Tooltip } from '../ui/tooltip';
 import { ToggleField } from '../ui/controls/toggle-field';
 import { notifyBudgetOnDevice } from './device-notifications';
 import { useEffect, useState, useSyncExternalStore } from 'react';
@@ -7,7 +9,7 @@ import { request } from '../api/client';
 import { getRequestWorkspace } from '../api/workspace-selection';
 import { useFinanceWrite } from '../api/use-finance-write';
 import { FinanceForm } from '../ui/finance-forms';
-import { EmptyState, ErrorState, Loading } from '../ui/primitives';
+import { ErrorState, Loading } from '../ui/primitives';
 import type { components } from '../api/generated';
 type Summary = components['schemas']['AlertsSummaryDto'];
 type Preferences = components['schemas']['AlertPreferencesDto'];
@@ -40,57 +42,81 @@ export function FinancialAlerts({
 }) {
   const write = useFinanceWrite(),
     client = useQueryClient(),
-    [error, setError] = useState('');
+    [error, setError] = useState(''),
+    [pending, setPending] = useState(false);
   if (!getRequestWorkspace()) return null;
   async function action(id: string, kind: string) {
+    setPending(true);
     setError('');
     try {
       await write(`/alerts/${id}`, { action: kind }, undefined, 'PATCH');
       await client.invalidateQueries({ queryKey: ['financial-alerts'] });
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Não foi possível atualizar o aviso.');
+    } finally {
+      setPending(false);
     }
   }
   return (
     <section className="persistent-alerts">
-      <h3>Alertas financeiros</h3>
-      <p className="field-help">
-        Atualizados ao consultar o sistema e após alterações. Preferências e dispensas ficam salvas
-        para você neste espaço.
-      </p>
       {query.isPending ? (
         <Loading />
       ) : query.isError ? (
         <ErrorState error={query.error} retry={() => void query.refetch()} />
       ) : (
         <>
-          <ol className="notification-history">
-            {query.data.items.map((a) => (
-              <li key={a.id}>
-                <div>
-                  <p>{a.title}</p>
-                  <Link className="text-button" to={a.href} onClick={onClose}>
-                    Ver detalhes
-                  </Link>
-                  <div className="inline-actions">
-                    {!a.readAt && (
-                      <button className="text-button" onClick={() => void action(a.id, 'read')}>
-                        Marcar como lido
-                      </button>
-                    )}
-                    <button className="text-button" onClick={() => void action(a.id, 'dismiss')}>
-                      Dispensar alerta
-                    </button>
-                  </div>
-                </div>
-              </li>
-            ))}
-          </ol>
-          {!query.data.items.length && (
-            <EmptyState title="Nenhum alerta financeiro ativo" compact />
+          {!!query.data.items.length && (
+            <>
+              <h3>Alertas financeiros</h3>
+              <ol className="notification-history financial-notification-list">
+                {query.data.items.map((a) => (
+                  <li key={a.id} data-unread={!a.readAt}>
+                    <Bell size={18} aria-hidden="true" />
+                    <div className="financial-notification-content">
+                      <p>{a.title}</p>
+                      <div className="financial-notification-actions">
+                        <Link className="text-button" to={a.href} onClick={onClose}>
+                          Ver detalhes <ChevronRight size={14} aria-hidden="true" />
+                        </Link>
+                        <div className="financial-notification-tools">
+                          {!a.readAt && (
+                            <Tooltip text="Marcar como lido">
+                              <button
+                                type="button"
+                                className="icon-button"
+                                aria-label="Marcar como lido"
+                                disabled={pending}
+                                onClick={() => void action(a.id, 'read')}
+                              >
+                                <Check size={17} aria-hidden="true" />
+                              </button>
+                            </Tooltip>
+                          )}
+                          <Tooltip text="Dispensar alerta">
+                            <button
+                              type="button"
+                              className="icon-button"
+                              aria-label="Dispensar alerta"
+                              disabled={pending}
+                              onClick={() => void action(a.id, 'dismiss')}
+                            >
+                              <X size={17} aria-hidden="true" />
+                            </button>
+                          </Tooltip>
+                        </div>
+                      </div>
+                    </div>
+                  </li>
+                ))}
+              </ol>
+            </>
           )}
-          <details>
-            <summary>Preferências de alertas</summary>
+          <details className="notification-preferences">
+            <summary>
+              <Settings2 size={17} aria-hidden="true" />
+              Preferências de alertas
+              <ChevronDown size={16} aria-hidden="true" />
+            </summary>
             <AlertPreferences
               key={JSON.stringify(query.data.preferences)}
               initial={query.data.preferences}

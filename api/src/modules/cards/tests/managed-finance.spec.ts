@@ -1330,6 +1330,9 @@ const planningCycle = new PlanningService(
   cards,
 );
 const alerts = new AlertsService(db.service, cards, goals, planningCycle, commitments);
+const recognitionCrypto = new FinancialCryptoService(db.service, {
+  appDataKey: Buffer.alloc(32, 7).toString('base64'),
+} as never);
 const recognition = new RecognitionService(
   db.service,
   accounts,
@@ -1635,12 +1638,45 @@ it('previews recognition batches, rejects persistently, preserves money and prev
     (i) => i.transactionId === t.id,
   )!;
   expect(candidate.categoryId).toBe(cat.id);
+  recognitionCrypto.onModuleInit();
   const draft = await run(() => recognition.preview([candidate.signature]));
   const before = (await run(() => accounts.find(a.id))).balance;
+  await run(async () => {
+    const [row] = await db.service.query(
+      'SELECT payload FROM wallet.recognition_previews WHERE id=$1',
+      [draft.id],
+    );
+    const ciphertext = await recognitionCrypto.encrypt(
+      db.service.workspaceId,
+      'recognition-preview',
+      draft.id,
+      row.payload,
+    );
+    await db.service.query(
+      'UPDATE wallet.recognition_previews SET payload=NULL,payload_ciphertext=$2 WHERE id=$1',
+      [draft.id, ciphertext],
+    );
+  });
   await run(() => recognition.confirm(draft.id, 'recognition-cycle-confirm'));
   expect((await run(() => ledger.find(t.id))).categoryId).toBe(cat.id);
   expect((await run(() => accounts.find(a.id))).balance).toBe(before);
   const change = (await run(() => recognition.changes())).find((c) => c.transactionId === t.id)!;
+  await run(async () => {
+    const [row] = await db.service.query(
+      'SELECT before_data FROM wallet.recognition_changes WHERE id=$1',
+      [change.id],
+    );
+    const ciphertext = await recognitionCrypto.encrypt(
+      db.service.workspaceId,
+      'recognition-change',
+      change.id,
+      row.before_data,
+    );
+    await db.service.query(
+      'UPDATE wallet.recognition_changes SET before_data=NULL,before_data_ciphertext=$2 WHERE id=$1',
+      [change.id, ciphertext],
+    );
+  });
   await run(() => recognition.undo(change.id, 'recognition-cycle-undo'));
   expect((await run(() => ledger.find(t.id))).categoryId).toBeNull();
   const next = (await run(() => recognition.queue())).items.find((i) => i.transactionId === t.id)!;
@@ -2352,4 +2388,233 @@ it('has independent early and limit budget alerts and keeps dismissed thresholds
   expect((await run(() => service.sync())).items).toHaveLength(0);
   actual = 1100;
   expect((await run(() => service.sync())).items[0].id).toBe(limit.id);
+});
+
+it('converts wealth history and investment snapshots without changing their contents', async () => {
+  const investment = await makeHolding('Encrypted investment history');
+  await run(() =>
+    wealth.operate(
+      investment.id,
+      { kind: 'valuation', date: '2026-11-15', marketValue: 120000 },
+      String(investment.version),
+      randomUUID(),
+    ),
+  );
+  await run(() => wealth.capture(randomUUID()));
+  await run(async () => {
+    const crypto = new FinancialCryptoService(db.service, {
+      appDataKey: Buffer.alloc(32, 7).toString('base64'),
+    } as never);
+    crypto.onModuleInit();
+    const repo = new WealthRepository(db.service);
+    const before = await repo.snapshot();
+    expect(before.events.some((row) => row.holdingId === investment.id)).toBe(true);
+    expect(before.history.length).toBeGreaterThan(0);
+    while (await crypto.migrateFinancialCopies(true)) {
+      // Convert all pages in the test workspace.
+    }
+    const [history] = await db.service.query(
+      'SELECT data,data_ciphertext FROM wallet.wealth_history WHERE id=$1',
+      [before.history[0].id],
+    );
+    expect(history.data).toBeNull();
+    expect(history.data_ciphertext.v).toBe(2);
+    expect(await repo.snapshot()).toEqual(before);
+    while (await crypto.migrateNumericAmounts(true)) {
+      // Convert all pages of recorded amounts.
+    }
+    expect(await repo.snapshot()).toEqual(before);
+    const holding = before.holdings.find((row) => row.id === investment.id)!;
+    await repo.updateHolding({ ...holding, marketValue: 135000 });
+    const [stored] = await db.service.query(
+      'SELECT capital_minor,market_minor,amounts_ciphertext FROM wallet.investment_holdings WHERE id=$1',
+      [holding.id],
+    );
+    expect(stored.capital_minor).toBeNull();
+    expect(stored.market_minor).toBeNull();
+    expect(stored.amounts_ciphertext.v).toBe(2);
+    const afterEdit = await repo.snapshot();
+    expect(afterEdit.holdings.find((row) => row.id === holding.id)?.marketValue).toBe(135000);
+    while (await crypto.migrateNumericAmounts(false)) {
+      // Restore all pages of recorded amounts.
+    }
+    while (await crypto.migrateFinancialCopies(false)) {
+      // Restore the original storage format.
+    }
+    expect(await repo.snapshot()).toEqual(afterEdit);
+  });
+});
+
+it('stores new asset values, goal amounts and allocation reversals through the protected database path', async () => {
+  const a = await account('Protected goal');
+  const {
+    rows: [workspace],
+  } = await db.engine.query<{ id: string }>(
+    'SELECT id FROM wallet.workspaces WHERE user_id=$1 AND is_default',
+    [db.user],
+  );
+  recognitionCrypto.onModuleInit();
+  await db.engine.query('UPDATE wallet.workspaces SET encrypt_financial_writes=true WHERE id=$1', [
+    workspace.id,
+  ]);
+  try {
+    const asset = await run(() =>
+      wealth.saveItem(
+        {
+          name: 'Protected asset',
+          kind: 'asset',
+          value: 1234,
+          valuationDate: '2026-11-15',
+          notes: '',
+        },
+        undefined,
+        undefined,
+        randomUUID(),
+      ),
+    );
+    expect(asset.value).toBe(1234);
+    const goal = await run(() => goals.save({ name: 'Protected goal', target: 5000, priority: 1 }));
+    const allocated = await run(() =>
+      goals.allocate(
+        goal.id,
+        { accountId: a.id, amount: 2500, action: 'allocate' },
+        String(goal.version),
+        randomUUID(),
+      ),
+    );
+    expect(allocated).toMatchObject({ target: 5000, allocated: 2500 });
+    const restored = await run(() =>
+      goals.undo(goal.id, allocated.allocations[0].id, String(allocated.version), randomUUID()),
+    );
+    expect(restored.allocated).toBe(0);
+    await run(async () => {
+      const [storedAsset] = await db.service.query(
+        'SELECT value_minor,amounts_ciphertext FROM wallet.wealth_items WHERE id=$1',
+        [asset.id],
+      );
+      expect(storedAsset).toMatchObject({ value_minor: null, amounts_ciphertext: { v: 2 } });
+      const [stored] = await db.service.query(
+        'SELECT target_minor,amounts_ciphertext FROM wallet.savings_goals WHERE id=$1',
+        [goal.id],
+      );
+      expect(stored).toMatchObject({ target_minor: null, amounts_ciphertext: { v: 2 } });
+      const deltas = await db.service.query(
+        'SELECT delta_minor,amounts_ciphertext FROM wallet.goal_allocations WHERE goal_id=$1',
+        [goal.id],
+      );
+      expect(deltas).toHaveLength(2);
+      for (const row of deltas)
+        expect(row).toMatchObject({ delta_minor: null, amounts_ciphertext: { v: 2 } });
+    });
+  } finally {
+    await db.engine.query(
+      'UPDATE wallet.workspaces SET encrypt_financial_writes=false WHERE id=$1',
+      [workspace.id],
+    );
+  }
+});
+
+it('protects card limits, purchase amounts and installment descriptions during normal writes', async () => {
+  recognitionCrypto.onModuleInit();
+  const bank = await account('Protected card bank');
+  const {
+    rows: [workspace],
+  } = await db.engine.query<{ id: string }>(
+    'SELECT id FROM wallet.workspaces WHERE user_id=$1 AND is_default',
+    [db.user],
+  );
+  await db.engine.query('UPDATE wallet.workspaces SET encrypt_financial_writes=true WHERE id=$1', [
+    workspace.id,
+  ]);
+  try {
+    const card = await run(() =>
+      cards.create(
+        {
+          name: 'Protected card',
+          paymentAccountId: bank.id,
+          closingDay: 10,
+          dueDay: 20,
+          limit: 200000,
+        },
+        randomUUID(),
+      ),
+    );
+    await purchase(card.id, card.version);
+    expect(await currentCard(card.id)).toMatchObject({ debt: 10000, availableLimit: 190000 });
+    await run(async () => {
+      const [storedCard] = await db.service.query(
+        'SELECT limit_minor,amounts_ciphertext FROM wallet.credit_cards WHERE id=$1',
+        [card.id],
+      );
+      expect(storedCard).toMatchObject({ limit_minor: null, amounts_ciphertext: { v: 2 } });
+      for (const [table, count] of [
+        ['card_purchases', 1],
+        ['card_bill_entries', 3],
+      ] as const) {
+        const rows = await db.service.query(
+          `SELECT amount_minor,description,amounts_ciphertext,description_ciphertext FROM wallet.${table} WHERE card_id=$1`,
+          [card.id],
+        );
+        expect(rows).toHaveLength(count);
+        for (const row of rows)
+          expect(row).toMatchObject({
+            amount_minor: null,
+            description: null,
+            amounts_ciphertext: { v: 2 },
+            description_ciphertext: { v: 2 },
+          });
+      }
+    });
+  } finally {
+    await db.engine.query(
+      'UPDATE wallet.workspaces SET encrypt_financial_writes=false WHERE id=$1',
+      [workspace.id],
+    );
+  }
+});
+
+it('removes a deleted card from encrypted plans while preserving the other card', async () => {
+  recognitionCrypto.onModuleInit();
+  const { card: removed } = await makeCard('Delete from encrypted plan');
+  const { card: retained } = await makeCard('Keep in encrypted plan');
+  const {
+    rows: [workspace],
+  } = await db.engine.query<{ id: string }>(
+    'SELECT id FROM wallet.workspaces WHERE user_id=$1 AND is_default',
+    [db.user],
+  );
+  const repo = new PlanningRepository(db.service);
+  const keep = {
+    accountId: retained.accountId,
+    billMonth: '2027-04',
+    included: true,
+    planned: 2000,
+  };
+  await db.engine.query('UPDATE wallet.workspaces SET encrypt_financial_writes=true WHERE id=$1', [
+    workspace.id,
+  ]);
+  try {
+    await run(() =>
+      repo.save({
+        month: '2027-04',
+        notes: '',
+        contribution: null,
+        lines: [],
+        cardPlans: [{ ...keep, accountId: removed.accountId, planned: 3000 }, keep],
+      }),
+    );
+    await run(() => cards.remove(removed.id, String(removed.version), randomUUID()));
+    await run(async () => {
+      expect((await repo.find('2027-04'))?.cardPlans).toEqual([keep]);
+      const [row] = await db.service.query(
+        "SELECT card_plans,card_plans_ciphertext FROM wallet.monthly_plans WHERE month='2027-04-01'",
+      );
+      expect(row).toMatchObject({ card_plans: null, card_plans_ciphertext: { v: 2 } });
+    });
+  } finally {
+    await db.engine.query(
+      'UPDATE wallet.workspaces SET encrypt_financial_writes=false WHERE id=$1',
+      [workspace.id],
+    );
+  }
 });

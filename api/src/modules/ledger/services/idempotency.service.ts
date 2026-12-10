@@ -16,19 +16,22 @@ export class IdempotencyService {
     await this.db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))', [
       this.db.userId + operation + key,
     ]);
-    const [receipt] = await this.db.query(
-      'SELECT request_hash,result FROM wallet.command_receipts WHERE user_id=$1 AND operation=$2 AND idempotency_key=$3',
+    const [receipt] = await this.db.queryProtected(
+      { entity: 'command-receipt', operation: 'read' },
+      'SELECT id,request_hash,result AS payload,result_ciphertext AS payload_ciphertext FROM wallet.command_receipts WHERE user_id=$1 AND operation=$2 AND idempotency_key=$3',
       [this.db.userId, operation, key],
     );
     if (receipt) {
       if (receipt.request_hash !== hash)
         throw new ConflictException('Esta chave já foi usada para outra operação.');
-      return receipt.result;
+      return receipt.payload;
     }
     const result = await action();
-    await this.db.query(
-      'INSERT INTO wallet.command_receipts(id,user_id,operation,idempotency_key,request_hash,result) VALUES($1,$2,$3,$4,$5,$6)',
-      [randomUUID(), this.db.userId, operation, key, hash, JSON.stringify(result)],
+    const id = randomUUID();
+    await this.db.queryProtected(
+      { entity: 'command-receipt', operation: 'write', recordId: id, value: result },
+      'INSERT INTO wallet.command_receipts(id,user_id,operation,idempotency_key,request_hash,result,result_ciphertext) VALUES($1,$2,$3,$4,$5,$6,$7)',
+      [id, this.db.userId, operation, key, hash],
     );
     return result;
   }

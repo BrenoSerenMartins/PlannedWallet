@@ -72,79 +72,81 @@ export class LedgerService implements LedgerWrites, LedgerReads {
     existingCreditVersion?: number;
     ownerKey: string;
   }) {
-    if (input.fromAccountId === input.toAccountId || input.amount <= 0)
-      throw new UnprocessableEntityException('Escolha contas diferentes e um valor positivo.');
-    exactAmount(input.amount);
-    dateOnly(input.date);
-    for (const id of [input.fromAccountId, input.toAccountId].sort())
-      await this.accounts.find(id, true);
-    const from = await this.accounts.find(input.fromAccountId);
-    const to = await this.accounts.find(input.toAccountId);
-    const ordinary = (type: string) =>
-      !['benefit_food', 'benefit_meal', 'credit_card', 'investment'].includes(type);
-    if (
-      input.kind === 'card'
-        ? !ordinary(from.type) || to.type !== 'credit_card'
-        : !(
-            (ordinary(from.type) && to.type === 'investment') ||
-            (from.type === 'investment' && ordinary(to.type))
-          )
-    )
-      throw new UnprocessableEntityException('Contas incompatíveis com esta movimentação.');
-    const group = await this.repository.createTransferGroup();
-    const common = {
-      transactionDate: input.date,
-      description: input.description,
-      transactionType: 'transfer' as const,
-      transferGroupId: group,
-      managedKind: input.kind,
-    };
-    const debitInput = { ...common, accountId: from.id, amount: -input.amount };
-    const creditInput = { ...common, accountId: to.id, amount: input.amount };
-    await this.validate(debitInput);
-    await this.validate(creditInput);
-    let debitId = input.existingDebitId;
-    if (debitId) {
-      const current = await this.find(debitId, true);
-      requireVersion(current.version, input.existingVersion);
+    return this.repository.runTransactionAction('transfer_recorded', async () => {
+      if (input.fromAccountId === input.toAccountId || input.amount <= 0)
+        throw new UnprocessableEntityException('Escolha contas diferentes e um valor positivo.');
+      exactAmount(input.amount);
+      dateOnly(input.date);
+      for (const id of [input.fromAccountId, input.toAccountId].sort())
+        await this.accounts.find(id, true);
+      const from = await this.accounts.find(input.fromAccountId);
+      const to = await this.accounts.find(input.toAccountId);
+      const ordinary = (type: string) =>
+        !['benefit_food', 'benefit_meal', 'credit_card', 'investment'].includes(type);
       if (
-        current.accountId !== from.id ||
-        current.amount !== -input.amount ||
-        current.transactionDate !== input.date ||
-        !['expense', 'transfer', 'unclassified'].includes(current.transactionType) ||
-        current.refundOfId ||
-        current.balanceAdjustment ||
-        current.transferGroupId ||
-        current.managedKind ||
-        (await this.repository.refundedAmount(current.id)) > 0
+        input.kind === 'card'
+          ? !ordinary(from.type) || to.type !== 'credit_card'
+          : !(
+              (ordinary(from.type) && to.type === 'investment') ||
+              (from.type === 'investment' && ordinary(to.type))
+            )
       )
-        throw new ConflictException('Escolha uma saída livre da mesma conta, data e valor.');
-      await this.claimEntry(debitId, input.kind, input.ownerKey);
-      await this.repository.convertManagedDebit(debitId, group, input.kind);
-    } else debitId = (await this.repository.insert(debitInput)).id;
-    let credit = input.existingCreditId;
-    if (credit) {
-      if (input.existingDebitId)
-        throw new ConflictException('Vincule somente uma ponta existente.');
-      const current = await this.find(credit, true);
-      requireVersion(current.version, input.existingCreditVersion);
-      if (
-        current.accountId !== to.id ||
-        current.amount !== input.amount ||
-        current.transactionDate !== input.date ||
-        !['income', 'transfer'].includes(current.transactionType) ||
-        current.refundOfId ||
-        current.balanceAdjustment ||
-        current.transferGroupId ||
-        current.managedKind ||
-        (await this.repository.refundedAmount(current.id)) > 0
-      )
-        throw new ConflictException('Escolha uma entrada livre da mesma conta, data e valor.');
-      await this.claimEntry(credit, input.kind, input.ownerKey);
-      await this.repository.convertManagedDebit(credit, group, input.kind);
-    } else credit = (await this.repository.insert(creditInput)).id;
-    for (const id of [from.id, to.id].sort()) await this.balanceBasis.refresh(id);
-    return { debitId: debitId!, creditId: credit! };
+        throw new UnprocessableEntityException('Contas incompatíveis com esta movimentação.');
+      const group = await this.repository.createTransferGroup();
+      const common = {
+        transactionDate: input.date,
+        description: input.description,
+        transactionType: 'transfer' as const,
+        transferGroupId: group,
+        managedKind: input.kind,
+      };
+      const debitInput = { ...common, accountId: from.id, amount: -input.amount };
+      const creditInput = { ...common, accountId: to.id, amount: input.amount };
+      await this.validate(debitInput);
+      await this.validate(creditInput);
+      let debitId = input.existingDebitId;
+      if (debitId) {
+        const current = await this.find(debitId, true);
+        requireVersion(current.version, input.existingVersion);
+        if (
+          current.accountId !== from.id ||
+          current.amount !== -input.amount ||
+          current.transactionDate !== input.date ||
+          !['expense', 'transfer', 'unclassified'].includes(current.transactionType) ||
+          current.refundOfId ||
+          current.balanceAdjustment ||
+          current.transferGroupId ||
+          current.managedKind ||
+          (await this.repository.refundedAmount(current.id)) > 0
+        )
+          throw new ConflictException('Escolha uma saída livre da mesma conta, data e valor.');
+        await this.claimEntry(debitId, input.kind, input.ownerKey);
+        await this.repository.convertManagedDebit(debitId, group, input.kind);
+      } else debitId = (await this.repository.insert(debitInput)).id;
+      let credit = input.existingCreditId;
+      if (credit) {
+        if (input.existingDebitId)
+          throw new ConflictException('Vincule somente uma ponta existente.');
+        const current = await this.find(credit, true);
+        requireVersion(current.version, input.existingCreditVersion);
+        if (
+          current.accountId !== to.id ||
+          current.amount !== input.amount ||
+          current.transactionDate !== input.date ||
+          !['income', 'transfer'].includes(current.transactionType) ||
+          current.refundOfId ||
+          current.balanceAdjustment ||
+          current.transferGroupId ||
+          current.managedKind ||
+          (await this.repository.refundedAmount(current.id)) > 0
+        )
+          throw new ConflictException('Escolha uma entrada livre da mesma conta, data e valor.');
+        await this.claimEntry(credit, input.kind, input.ownerKey);
+        await this.repository.convertManagedDebit(credit, group, input.kind);
+      } else credit = (await this.repository.insert(creditInput)).id;
+      for (const id of [from.id, to.id].sort()) await this.balanceBasis.refresh(id);
+      return { debitId: debitId!, creditId: credit! };
+    });
   }
   async detachManagedTransfer(
     debitId: string,
@@ -396,27 +398,31 @@ export class LedgerService implements LedgerWrites, LedgerReads {
       await this.categories.validate(input.categoryId, input.transactionType);
   }
   async attachRefund(transactionId: string, refundOfId: string) {
-    const entry = await this.find(transactionId);
-    await this.accounts.find(entry.accountId, true);
-    const current = await this.find(transactionId, true);
-    if (current.managedKind)
-      throw new ConflictException('Use o módulo responsável para registrar o estorno.');
-    if (current.refundOfId === refundOfId) return;
-    if (
-      current.refundOfId ||
-      current.balanceAdjustment ||
-      current.transferGroupId ||
-      (await this.repository.refundedAmount(current.id)) > 0
-    )
-      throw new ConflictException('Este lançamento já possui um vínculo financeiro incompatível.');
-    const original = await this.find(refundOfId, true);
-    await this.validateRefund({
-      ...current,
-      refundOfId,
-      transactionType: original.transactionType,
-      categoryId: original.categoryId,
+    return this.repository.runTransactionAction('refund_recorded', async () => {
+      const entry = await this.find(transactionId);
+      await this.accounts.find(entry.accountId, true);
+      const current = await this.find(transactionId, true);
+      if (current.managedKind)
+        throw new ConflictException('Use o módulo responsável para registrar o estorno.');
+      if (current.refundOfId === refundOfId) return;
+      if (
+        current.refundOfId ||
+        current.balanceAdjustment ||
+        current.transferGroupId ||
+        (await this.repository.refundedAmount(current.id)) > 0
+      )
+        throw new ConflictException(
+          'Este lançamento já possui um vínculo financeiro incompatível.',
+        );
+      const original = await this.find(refundOfId, true);
+      await this.validateRefund({
+        ...current,
+        refundOfId,
+        transactionType: original.transactionType,
+        categoryId: original.categoryId,
+      });
+      await this.repository.attachRefund(current.id, original);
     });
-    await this.repository.attachRefund(current.id, original);
   }
   private async validateRefund(input: TransactionInput) {
     const original = await this.find(input.refundOfId!, true);
@@ -443,48 +449,53 @@ export class LedgerService implements LedgerWrites, LedgerReads {
     return (await this.managedEntries([id!]))[0]!;
   }
   async create(input: TransactionInput, imported = false, automatic = true) {
-    if (input.balanceAdjustment)
-      throw new UnprocessableEntityException('Use a correção de saldo base da conta.');
-    await this.accounts.find(input.accountId, true);
-    const explicitCategory =
-      input.categoryChoiceExplicit || (input.categoryId != null && !imported);
-    const requestedCategory = input.categoryId;
-    input = await this.counterparties.resolve(input, automatic);
-    if (explicitCategory && requestedCategory == null)
-      input = { ...input, categoryId: null, classificationRuleId: null };
-    if (
-      automatic &&
-      !explicitCategory &&
-      !input.categoryId &&
-      !input.refundOfId &&
-      ['income', 'expense'].includes(input.transactionType)
-    ) {
-      const account = await this.accounts.find(input.accountId);
-      const candidate =
-        input.transactionType === 'income'
-          ? account.defaultIncomeCategoryId
-          : account.defaultExpenseCategoryId;
-      if (
-        candidate &&
-        (await this.categories.list()).some(
-          (c) => c.id === candidate && !c.archived && c.type === input.transactionType,
-        )
-      )
-        input = { ...input, categoryId: candidate };
-    }
-    await this.validate(input);
-    if (!imported && !['income', 'expense'].includes(input.transactionType))
-      throw new UnprocessableEntityException('Use o fluxo de transferência.');
-    const created = await this.repository.insert(input);
-    if (input.rememberCounterparty && input.counterpartyId)
-      await this.applyCounterpartyRelation(input.accountId, input.counterpartyId);
-    if (input.rememberCategory) await this.applyRememberedRule(input);
-    if (automatic && !input.deferBalanceRefresh)
-      await this.balanceBasis.refresh(
-        input.accountId,
-        imported ? input.transactionDate : undefined,
-      );
-    return input.rememberCounterparty ? this.find(created.id) : created;
+    return this.repository.runTransactionAction(
+      input.refundOfId ? 'refund_recorded' : 'transaction_created',
+      async () => {
+        if (input.balanceAdjustment)
+          throw new UnprocessableEntityException('Use a correção de saldo base da conta.');
+        await this.accounts.find(input.accountId, true);
+        const explicitCategory =
+          input.categoryChoiceExplicit || (input.categoryId != null && !imported);
+        const requestedCategory = input.categoryId;
+        input = await this.counterparties.resolve(input, automatic);
+        if (explicitCategory && requestedCategory == null)
+          input = { ...input, categoryId: null, classificationRuleId: null };
+        if (
+          automatic &&
+          !explicitCategory &&
+          !input.categoryId &&
+          !input.refundOfId &&
+          ['income', 'expense'].includes(input.transactionType)
+        ) {
+          const account = await this.accounts.find(input.accountId);
+          const candidate =
+            input.transactionType === 'income'
+              ? account.defaultIncomeCategoryId
+              : account.defaultExpenseCategoryId;
+          if (
+            candidate &&
+            (await this.categories.list()).some(
+              (c) => c.id === candidate && !c.archived && c.type === input.transactionType,
+            )
+          )
+            input = { ...input, categoryId: candidate };
+        }
+        await this.validate(input);
+        if (!imported && !['income', 'expense'].includes(input.transactionType))
+          throw new UnprocessableEntityException('Use o fluxo de transferência.');
+        const created = await this.repository.insert(input);
+        if (input.rememberCounterparty && input.counterpartyId)
+          await this.applyCounterpartyRelation(input.accountId, input.counterpartyId);
+        if (input.rememberCategory) await this.applyRememberedRule(input);
+        if (automatic && !input.deferBalanceRefresh)
+          await this.balanceBasis.refresh(
+            input.accountId,
+            imported ? input.transactionDate : undefined,
+          );
+        return input.rememberCounterparty ? this.find(created.id) : created;
+      },
+    );
   }
   async adjustBalance(
     accountId: string,
@@ -498,124 +509,137 @@ export class LedgerService implements LedgerWrites, LedgerReads {
     );
   }
   async update(id: string, input: TransactionInput, version: string) {
-    const original = await this.find(id);
-    if (original.managedKind)
-      throw new ConflictException('Edite este registro pelo módulo de cartões ou investimentos.');
-    if (original.refundOfId || (await this.repository.refundedAmount(id)) > 0)
-      throw new ConflictException(
-        'Operações com devoluções não são editadas. Desfaça as devoluções antes de corrigir o histórico.',
+    return this.repository.runTransactionAction('transaction_updated', async () => {
+      const original = await this.find(id);
+      if (original.managedKind)
+        throw new ConflictException('Edite este registro pelo módulo de cartões ou investimentos.');
+      if (original.refundOfId || (await this.repository.refundedAmount(id)) > 0)
+        throw new ConflictException(
+          'Operações com devoluções não são editadas. Desfaça as devoluções antes de corrigir o histórico.',
+        );
+      if (original.balanceAdjustment)
+        throw new ConflictException(
+          'Correções de saldo não são editadas. Desfaça a correção e registre outra para preservar o histórico.',
+        );
+      await this.accounts.find(original.accountId, true);
+      const current = await this.find(id, true);
+      requireVersion(current.version, version);
+      if (current.transferGroupId)
+        throw new ConflictException('Uma transferência deve ser corrigida como um conjunto.');
+      if (input.accountId !== current.accountId)
+        throw new ConflictException('A conta de um lançamento não pode ser substituída.');
+      const storeIds = new Set(
+        (await this.repository.evidence(id))
+          .map((source) => source.storeId)
+          .filter((value): value is string => !!value),
       );
-    if (original.balanceAdjustment)
-      throw new ConflictException(
-        'Correções de saldo não são editadas. Desfaça a correção e registre outra para preservar o histórico.',
+      input = await this.counterparties.resolve(
+        {
+          ...input,
+          sourceKind: current.sourceKind,
+          sourceStoreId: storeIds.size === 1 ? [...storeIds][0] : undefined,
+          counterpartyId:
+            input.counterpartyId === undefined ? current.counterpartyId : input.counterpartyId,
+          classificationRuleId:
+            input.categoryId === current.categoryId &&
+            input.transactionType === current.transactionType &&
+            (input.counterpartyId === undefined || input.counterpartyId === current.counterpartyId)
+              ? current.classificationRuleId
+              : null,
+        },
+        false,
       );
-    await this.accounts.find(original.accountId, true);
-    const current = await this.find(id, true);
-    requireVersion(current.version, version);
-    if (current.transferGroupId)
-      throw new ConflictException('Uma transferência deve ser corrigida como um conjunto.');
-    if (input.accountId !== current.accountId)
-      throw new ConflictException('A conta de um lançamento não pode ser substituída.');
-    const storeIds = new Set(
-      (await this.repository.evidence(id))
-        .map((source) => source.storeId)
-        .filter((value): value is string => !!value),
-    );
-    input = await this.counterparties.resolve(
-      {
+      await this.validate(input);
+      const updated = await this.repository.update(id, {
         ...input,
-        sourceKind: current.sourceKind,
-        sourceStoreId: storeIds.size === 1 ? [...storeIds][0] : undefined,
-        counterpartyId:
-          input.counterpartyId === undefined ? current.counterpartyId : input.counterpartyId,
-        classificationRuleId:
-          input.categoryId === current.categoryId &&
-          input.transactionType === current.transactionType &&
-          (input.counterpartyId === undefined || input.counterpartyId === current.counterpartyId)
-            ? current.classificationRuleId
-            : null,
-      },
-      false,
-    );
-    await this.validate(input);
-    const updated = await this.repository.update(id, {
-      ...input,
-      categoryChoiceExplicit:
-        input.categoryChoiceExplicit ??
-        (input.categoryId !== current.categoryId || current.categoryChoiceExplicit),
+        categoryChoiceExplicit:
+          input.categoryChoiceExplicit ??
+          (input.categoryId !== current.categoryId || current.categoryChoiceExplicit),
+      });
+      if (!updated) throw new NotFoundException('Lançamento não encontrado.');
+      if ((input.rememberCategory || input.rememberCounterparty) && input.counterpartyId)
+        for (const source of await this.repository.evidence(id))
+          if (source.description || source.storeId)
+            await this.counterparties.observe(
+              input.counterpartyId,
+              input.accountId,
+              source.reportType,
+              source.description ?? '',
+              source.storeId,
+            );
+      if (input.rememberCounterparty && input.counterpartyId)
+        await this.applyCounterpartyRelation(input.accountId, input.counterpartyId);
+      if (input.rememberCategory) await this.applyRememberedRule(input);
+      await this.balanceBasis.refresh(input.accountId);
+      return input.rememberCounterparty ? this.find(updated.id) : updated;
     });
-    if (!updated) throw new NotFoundException('Lançamento não encontrado.');
-    if ((input.rememberCategory || input.rememberCounterparty) && input.counterpartyId)
-      for (const source of await this.repository.evidence(id))
-        if (source.description || source.storeId)
-          await this.counterparties.observe(
-            input.counterpartyId,
-            input.accountId,
-            source.reportType,
-            source.description ?? '',
-            source.storeId,
-          );
-    if (input.rememberCounterparty && input.counterpartyId)
-      await this.applyCounterpartyRelation(input.accountId, input.counterpartyId);
-    if (input.rememberCategory) await this.applyRememberedRule(input);
-    await this.balanceBasis.refresh(input.accountId);
-    return input.rememberCounterparty ? this.find(updated.id) : updated;
   }
   async reverse(id: string, version: string, kind?: ManagedKind) {
     const current = await this.find(id);
-    if (current.managedKind && current.managedKind !== kind)
-      throw new ConflictException('Desfaça este registro pelo módulo de cartões ou investimentos.');
-    const accountIds = current.transferGroupId
-      ? await this.repository.transferAccounts(current.transferGroupId)
-      : [current.accountId];
-    for (const accountId of accountIds.sort()) await this.accounts.find(accountId, true);
-    const latest = await this.find(id, true);
-    requireVersion(latest.version, version);
-    if ((await this.repository.refundedAmount(id)) > 0)
-      throw new ConflictException('Desfaça as devoluções antes da operação original.');
-    await this.repository.reverse(id, latest.transferGroupId);
-    for (const accountId of accountIds) await this.balanceBasis.refresh(accountId);
-    return { id, status: 'reversed' };
+    return this.repository.runTransactionAction(
+      current.transferGroupId ? 'transfer_reversed' : 'transaction_reversed',
+      async () => {
+        if (current.managedKind && current.managedKind !== kind)
+          throw new ConflictException(
+            'Desfaça este registro pelo módulo de cartões ou investimentos.',
+          );
+        const accountIds = current.transferGroupId
+          ? await this.repository.transferAccounts(current.transferGroupId)
+          : [current.accountId];
+        for (const accountId of accountIds.sort()) await this.accounts.find(accountId, true);
+        const latest = await this.find(id, true);
+        requireVersion(latest.version, version);
+        if ((await this.repository.refundedAmount(id)) > 0)
+          throw new ConflictException('Desfaça as devoluções antes da operação original.');
+        await this.repository.reverse(id, latest.transferGroupId);
+        for (const accountId of accountIds) await this.balanceBasis.refresh(accountId);
+        return { id, status: 'reversed' };
+      },
+    );
   }
   async transfer(input: TransferDto, key: string) {
-    return this.receipts.execute('transfer', key, input, async () => {
-      if (input.fromAccountId === input.toAccountId)
-        throw new UnprocessableEntityException('Escolha duas contas diferentes.');
-      for (const id of [input.fromAccountId, input.toAccountId].sort())
-        await this.accounts.find(id, true);
-      const group = await this.repository.createTransferGroup();
-      const common = {
-        transactionDate: input.transactionDate,
-        description: input.description,
-        transactionType: 'transfer' as const,
-        transferGroupId: group,
-      };
-      await this.validate({ ...common, accountId: input.fromAccountId, amount: -input.amount });
-      await this.validate({ ...common, accountId: input.toAccountId, amount: input.amount });
-      const from = await this.repository.insert({
-        ...common,
-        accountId: input.fromAccountId,
-        amount: -input.amount,
+    return this.repository.runTransactionAction('transfer_recorded', async () => {
+      return this.receipts.execute('transfer', key, input, async () => {
+        if (input.fromAccountId === input.toAccountId)
+          throw new UnprocessableEntityException('Escolha duas contas diferentes.');
+        for (const id of [input.fromAccountId, input.toAccountId].sort())
+          await this.accounts.find(id, true);
+        const group = await this.repository.createTransferGroup();
+        const common = {
+          transactionDate: input.transactionDate,
+          description: input.description,
+          transactionType: 'transfer' as const,
+          transferGroupId: group,
+        };
+        await this.validate({ ...common, accountId: input.fromAccountId, amount: -input.amount });
+        await this.validate({ ...common, accountId: input.toAccountId, amount: input.amount });
+        const from = await this.repository.insert({
+          ...common,
+          accountId: input.fromAccountId,
+          amount: -input.amount,
+        });
+        const to = await this.repository.insert({
+          ...common,
+          accountId: input.toAccountId,
+          amount: input.amount,
+        });
+        await this.balanceBasis.refresh(input.fromAccountId);
+        await this.balanceBasis.refresh(input.toAccountId);
+        return { id: group, from, to };
       });
-      const to = await this.repository.insert({
-        ...common,
-        accountId: input.toAccountId,
-        amount: input.amount,
-      });
-      await this.balanceBasis.refresh(input.fromAccountId);
-      await this.balanceBasis.refresh(input.toAccountId);
-      return { id: group, from, to };
     });
   }
   removeBatchEvidence(batchId: string) {
     return this.repository.removeBatchEvidence(batchId);
   }
   async reverseBatch(batchId: string) {
-    const entries = await this.repository.batchEntries(batchId);
-    if (entries.some((e) => e.version !== 1 || e.transfer_group_id))
-      throw new ConflictException(
-        'Existem lançamentos alterados. Resolva as alterações antes de desfazer.',
-      );
-    await this.repository.reverseBatch(batchId);
+    return this.repository.runTransactionAction('statement_import_reversed', async () => {
+      const entries = await this.repository.batchEntries(batchId);
+      if (entries.some((e) => e.version !== 1 || e.transfer_group_id))
+        throw new ConflictException(
+          'Existem lançamentos alterados. Resolva as alterações antes de desfazer.',
+        );
+      await this.repository.reverseBatch(batchId);
+    });
   }
 }

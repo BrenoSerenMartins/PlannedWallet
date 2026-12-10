@@ -100,16 +100,3 @@
 .goal-event > a {
   min-width: 0;
 }
-.persistent-alerts {
-  padding-block: 12px 24px;
-  background: var(--rule-horizontal) bottom/100% 1px no-repeat;
-}
-.persistent-alerts details {
-  padding-block: 16px;
-}
-.persistent-alerts .inline-actions {
-  flex-wrap: wrap;
-}
-.persistent-alerts h3 {
-  margin-top: 0;
-}

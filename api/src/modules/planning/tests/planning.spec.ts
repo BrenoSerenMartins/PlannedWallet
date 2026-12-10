@@ -1,3 +1,4 @@
+import { FinancialCryptoService } from '../../../core/crypto/financial-crypto.js';
 import { DashboardService } from '../../dashboard/services/dashboard.service.js';
 import { BalanceBasisService } from '../../accounts/services/balance-basis.service.js';
 import { BalanceBasisRepository } from '../../accounts/repositories/balance-basis.repository.js';
@@ -1235,5 +1236,84 @@ it('disables a category for one month while retaining its amount for reactivatio
       disabledCategoryIds: [],
     });
     expect(active.totals.plannedExpense).toBe(30000);
+  });
+});
+
+it('reads plaintext and encrypted planning adjustments and keeps encrypted edits protected', async () => {
+  await benefitPlanningSpace(async () => {
+    const crypto = new FinancialCryptoService(db.service, {
+      appDataKey: Buffer.alloc(32, 7).toString('base64'),
+    } as never);
+    crypto.onModuleInit();
+    const repo = new PlanningRepository(db.service);
+    const month = '2027-04';
+    await repo.saveOpeningOverride(month, 43709);
+    expect(await repo.openingOverride(month)).toBe(43709);
+
+    expect(await crypto.migrateFinancialCopies(true)).toBeGreaterThanOrEqual(1);
+    expect(await crypto.migrateFinancialCopies(true)).toBe(0);
+    expect(await repo.openingOverride(month)).toBe(43709);
+    await repo.saveOpeningOverride(month, 0);
+    expect(await repo.openingOverride(month)).toBe(0);
+    const [stored] = await db.service.query(
+      'SELECT amount_minor,amount_ciphertext FROM wallet.planning_opening_overrides WHERE month=$1',
+      [month + '-01'],
+    );
+    expect(stored.amount_minor).toBeNull();
+    expect(stored.amount_ciphertext.v).toBe(2);
+    expect(await crypto.migrateFinancialCopies(false)).toBeGreaterThanOrEqual(1);
+    expect(await crypto.migrateFinancialCopies(false)).toBe(0);
+    expect(await repo.openingOverride(month)).toBe(0);
+    const [plain] = await db.service.query(
+      'SELECT amount_minor,amount_ciphertext FROM wallet.planning_opening_overrides WHERE month=$1',
+      [month + '-01'],
+    );
+    expect(Number(plain.amount_minor)).toBe(0);
+    expect(plain.amount_ciphertext).toBeNull();
+  });
+});
+
+it('migrates plan amounts in both directions while preserving encrypted edits', async () => {
+  await benefitPlanningSpace(async () => {
+    const crypto = new FinancialCryptoService(db.service, {
+      appDataKey: Buffer.alloc(32, 7).toString('base64'),
+    } as never);
+    crypto.onModuleInit();
+    const repo = new PlanningRepository(db.service);
+    const category = await categories.save({
+      name: 'Encrypted budget',
+      type: 'expense',
+      color: '#f28a97',
+    });
+    const plan = {
+      ...input(),
+      month: '2027-04',
+      contribution: 1500,
+      cardPlans: [{ accountId: randomUUID(), billMonth: '2027-04', included: true, planned: 1200 }],
+      lines: [{ categoryId: category.id, amount: 30000 }],
+    };
+    await repo.save(plan);
+    expect(await crypto.migrateFinancialCopies(true)).toBe(3);
+    expect(await crypto.migrateFinancialCopies(true)).toBe(0);
+    expect(await repo.find(plan.month)).toMatchObject({
+      contribution: 1500,
+      lines: expect.arrayContaining(plan.lines),
+      cardPlans: plan.cardPlans,
+    });
+
+    await repo.save({ ...plan, contribution: 0 });
+    const [stored] = await db.service.query(
+      'SELECT contribution_minor, contribution_ciphertext FROM wallet.monthly_plans WHERE month=$1',
+      [plan.month + '-01'],
+    );
+    expect(stored.contribution_minor).toBeNull();
+    expect(stored.contribution_ciphertext.v).toBe(2);
+    expect(await crypto.migrateFinancialCopies(false)).toBe(3);
+    expect(await crypto.migrateFinancialCopies(false)).toBe(0);
+    expect(await repo.find(plan.month)).toMatchObject({
+      contribution: 0,
+      lines: expect.arrayContaining(plan.lines),
+      cardPlans: plan.cardPlans,
+    });
   });
 });

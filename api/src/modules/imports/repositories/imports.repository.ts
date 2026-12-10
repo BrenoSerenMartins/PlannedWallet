@@ -1,3 +1,7 @@
+import { readTransactionAmount } from '../../../core/database/transaction-amount.js';
+import { readTransactionDescription } from '../../../core/database/transaction-description.js';
+import { readImportItem, storeImportItem } from '../../../core/database/import-item-payload.js';
+import { readImportBalances } from '../../../core/database/import-balances.js';
 import { Inject, Injectable } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { DatabaseService } from '../../../core/database/index.js';
@@ -8,9 +12,15 @@ import type {
   SavedImportItem,
   ReprocessedImportEntry,
 } from '../contracts/statement.js';
+import type { TransactionActionType } from '../../../core/database/transaction-action.js';
 @Injectable()
 export class ImportsRepository {
   constructor(@Inject(DatabaseService) private readonly db: DatabaseService) {}
+
+  runTransactionAction<T>(type: TransactionActionType, action: () => Promise<T>) {
+    return this.db.runTransactionAction(type, action);
+  }
+
   async list() {
     return this.db.query(
       'SELECT id,file_name AS "fileName",status,created_at AS "createdAt" FROM wallet.import_batches WHERE user_id=$1 ORDER BY created_at DESC LIMIT 100',
@@ -22,31 +32,48 @@ export class ImportsRepository {
       `SELECT * FROM wallet.import_batches WHERE user_id=$1 AND id=$2 ${lock ? 'FOR UPDATE' : ''}`,
       [this.db.userId, id],
     );
-    return batch;
+    return batch
+      ? Object.assign(batch, {
+          ...batch,
+          ...(await readImportBalances(this.db, id, {
+            opening_balance_minor: batch.opening_balance_minor,
+            closing_balance_minor: batch.closing_balance_minor,
+            amounts_ciphertext: batch.amounts_ciphertext,
+          })),
+        })
+      : undefined;
   }
   async items(id: string): Promise<SavedImportItem[]> {
     const rows = await this.db.query(
       'SELECT * FROM wallet.import_items WHERE user_id=$1 AND batch_id=$2 ORDER BY source_row',
       [this.db.userId, id],
     );
-    return rows.map((r) => ({
-      ...r.classification_intent,
-      id: r.id,
-      sourceRow: r.source_row,
-      transactionDate: isoDate(r.transaction_date),
-      description: r.description,
-      amount: Number(r.amount_minor),
-      balanceAfter: r.balance_after_minor === null ? null : Number(r.balance_after_minor),
-      metadata: Object.keys(r.report_metadata ?? {}).length ? r.report_metadata : null,
-      sourceOperationId: r.source_operation_id,
-      transactionType: r.transaction_type,
-      selected: r.selected,
-      duplicateCandidate: r.duplicate_candidate,
-      categoryId: r.category_id,
-      linkedTransactionId: r.linked_transaction_id,
-      confirmNew: r.confirm_new,
-      refundOfId: r.refund_of_id,
-    }));
+    return Promise.all(
+      rows.map(async (r) => {
+        const payload = await readImportItem(this.db, r as Parameters<typeof readImportItem>[1]);
+        return {
+          ...r.classification_intent,
+          id: r.id,
+          sourceRow: r.source_row,
+          transactionDate: isoDate(r.transaction_date),
+          description: payload.description,
+          amount: Number(payload.amount_minor),
+          balanceAfter:
+            payload.balance_after_minor === null ? null : Number(payload.balance_after_minor),
+          metadata: Object.keys(payload.report_metadata ?? {}).length
+            ? payload.report_metadata
+            : null,
+          sourceOperationId: r.source_operation_id,
+          transactionType: r.transaction_type,
+          selected: r.selected,
+          duplicateCandidate: r.duplicate_candidate,
+          categoryId: r.category_id,
+          linkedTransactionId: r.linked_transaction_id,
+          confirmNew: r.confirm_new,
+          refundOfId: r.refund_of_id,
+        };
+      }),
+    );
   }
   async previousImports(accountId: string, date: string, excludeBatchId: string) {
     const rows = await this.db.query(
@@ -80,19 +107,57 @@ export class ImportsRepository {
   }
   async duplicateSources(accountId: string, from: string, to: string, excludeBatchId: string) {
     const rows = await this.db.query(
-      `SELECT coalesce(i.transaction_date,t.transaction_date) AS transaction_date,coalesce(i.amount_minor,t.amount_minor) AS amount_minor,coalesce(i.description,t.description) AS description,coalesce(i.source_operation_id,t.source_operation_id) AS source_operation_id,i.balance_after_minor
+      `SELECT t.id,t.description_ciphertext,coalesce(i.transaction_date,t.transaction_date) AS transaction_date,t.amount_minor,t.amount_ciphertext,t.description,coalesce(i.source_operation_id,t.source_operation_id) AS source_operation_id,i.balance_after_minor,CASE WHEN i.id IS NOT NULL THEN to_jsonb(i) END AS original_item
        FROM wallet.transactions t LEFT JOIN wallet.import_items i ON i.batch_id=t.import_batch_id AND i.source_row=t.source_row
        WHERE t.user_id=$1 AND t.account_id=$2 AND coalesce(i.transaction_date,t.transaction_date) BETWEEN $3 AND $4 AND t.reversed_at IS NULL AND t.import_batch_id IS DISTINCT FROM $5`,
       [this.db.userId, accountId, from, to, excludeBatchId],
     );
-    return rows.map((r) => ({
-      transactionDate: isoDate(r.transaction_date),
-      amount: Number(r.amount_minor),
-      description: r.description,
-      sourceOperationId: r.source_operation_id,
-      balanceAfter: r.balance_after_minor == null ? null : Number(r.balance_after_minor),
-    }));
+    return Promise.all(
+      rows.map(async (r) => {
+        const payload = r.original_item
+          ? await readImportItem(this.db, r.original_item)
+          : {
+              amount_minor: (
+                await readTransactionAmount(this.db, {
+                  id: r.id,
+                  amount_minor: r.amount_minor,
+                  amount_ciphertext: r.amount_ciphertext,
+                })
+              ).toString(),
+              balance_after_minor: r.balance_after_minor,
+              description: await readTransactionDescription(
+                this.db,
+                r.id,
+                r.description,
+                r.description_ciphertext,
+              ),
+            };
+        return {
+          transactionDate: isoDate(r.transaction_date),
+          amount: Number(payload.amount_minor),
+          description: payload.description,
+          sourceOperationId: r.source_operation_id,
+          balanceAfter:
+            payload.balance_after_minor == null ? null : Number(payload.balance_after_minor),
+        };
+      }),
+    );
   }
+  private async storeBalances(id: string, statement: ParsedStatement) {
+    const { openingBalance, closingBalance } = statement;
+    if (openingBalance == null || closingBalance == null)
+      return { openingBalance, closingBalance, ciphertext: null };
+    const { ciphertext } = await this.db.prepareProtectedPayload('import_batches', id, [
+      openingBalance,
+      closingBalance,
+    ]);
+    return {
+      openingBalance: ciphertext ? null : openingBalance,
+      closingBalance: ciphertext ? null : closingBalance,
+      ciphertext,
+    };
+  }
+
   async create(
     accountId: string,
     hash: string,
@@ -101,8 +166,9 @@ export class ImportsRepository {
     statement: ParsedStatement,
   ) {
     const id = randomUUID();
+    const balances = await this.storeBalances(id, statement);
     await this.db.query(
-      'INSERT INTO wallet.import_batches(id,user_id,account_id,file_hash,file_name,mapper_version,opening_balance_minor,closing_balance_minor,report_type) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)',
+      'INSERT INTO wallet.import_batches(id,user_id,account_id,file_hash,file_name,mapper_version,opening_balance_minor,closing_balance_minor,report_type,amounts_ciphertext) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)',
       [
         id,
         this.db.userId,
@@ -110,30 +176,43 @@ export class ImportsRepository {
         hash,
         fileName.slice(0, 160),
         version,
-        statement.openingBalance,
-        statement.closingBalance,
+        balances.openingBalance,
+        balances.closingBalance,
         statement.reportType ?? 'account_statement',
+        balances.ciphertext,
       ],
     );
     return id;
   }
+  private storeItem(id: string, item: ImportEntry) {
+    return storeImportItem(this.db, id, {
+      amount_minor: item.amount,
+      description: item.description,
+      balance_after_minor: item.balanceAfter,
+      report_metadata: item.metadata ?? {},
+    });
+  }
+
   async addItem(batchId: string, item: ImportEntry, duplicate: boolean) {
+    const id = randomUUID();
+    const stored = await this.storeItem(id, item);
     await this.db.query(
-      'INSERT INTO wallet.import_items(id,user_id,batch_id,source_row,transaction_date,description,amount_minor,balance_after_minor,source_operation_id,transaction_type,duplicate_candidate,selected,report_metadata) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)',
+      'INSERT INTO wallet.import_items(id,user_id,batch_id,source_row,transaction_date,description,amount_minor,balance_after_minor,source_operation_id,transaction_type,duplicate_candidate,selected,report_metadata,financial_ciphertext) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)',
       [
-        randomUUID(),
+        id,
         this.db.userId,
         batchId,
         item.sourceRow,
         item.transactionDate,
-        item.description,
-        item.amount,
-        item.balanceAfter,
+        stored.description,
+        stored.amount_minor,
+        stored.balance_after_minor,
         item.sourceOperationId,
         item.transactionType,
         duplicate,
         !duplicate,
-        JSON.stringify(item.metadata ?? {}),
+        stored.report_metadata,
+        stored.financial_ciphertext,
       ],
     );
   }
@@ -143,46 +222,53 @@ export class ImportsRepository {
     items: ReprocessedImportEntry[],
     mapperVersion: string,
   ) {
-    const rows = items.map((item) => ({
-      id: item.id,
-      source_row: item.sourceRow,
-      transaction_date: item.transactionDate,
-      description: item.description,
-      amount_minor: item.amount,
-      balance_after_minor: item.balanceAfter,
-      source_operation_id: item.sourceOperationId,
-      transaction_type: item.transactionType,
-      selected: item.selected,
-      category_id: item.categoryId,
-      duplicate_candidate: item.duplicateCandidate,
-      report_metadata: item.metadata ?? {},
-      linked_transaction_id: item.linkedTransactionId ?? null,
-      confirm_new: item.confirmNew ?? false,
-      refund_of_id: item.refundOfId ?? null,
-      classification_intent: {
-        categoryChoiceExplicit: item.categoryChoiceExplicit,
-        cardId: item.cardId,
-        cardBillMonth: item.cardBillMonth,
-        counterpartyId: item.counterpartyId,
-        counterpartyName: item.counterpartyName,
-        rememberCategory: item.rememberCategory,
-        rememberCounterparty: item.rememberCounterparty,
-      },
-    }));
+    const rows = await Promise.all(
+      items.map(async (item) => ({
+        id: item.id,
+        source_row: item.sourceRow,
+        transaction_date: item.transactionDate,
+        ...(await this.storeItem(item.id, item)),
+        source_operation_id: item.sourceOperationId,
+        transaction_type: item.transactionType,
+        selected: item.selected,
+        category_id: item.categoryId,
+        duplicate_candidate: item.duplicateCandidate,
+        linked_transaction_id: item.linkedTransactionId ?? null,
+        confirm_new: item.confirmNew ?? false,
+        refund_of_id: item.refundOfId ?? null,
+        classification_intent: {
+          categoryChoiceExplicit: item.categoryChoiceExplicit,
+          cardId: item.cardId,
+          cardBillMonth: item.cardBillMonth,
+          counterpartyId: item.counterpartyId,
+          counterpartyName: item.counterpartyName,
+          rememberCategory: item.rememberCategory,
+          rememberCounterparty: item.rememberCounterparty,
+        },
+      })),
+    );
     await this.db.query('DELETE FROM wallet.import_items WHERE user_id=$1 AND batch_id=$2', [
       this.db.userId,
       id,
     ]);
     await this.db.query(
-      `INSERT INTO wallet.import_items(id,user_id,batch_id,source_row,transaction_date,description,amount_minor,balance_after_minor,source_operation_id,transaction_type,selected,category_id,duplicate_candidate,report_metadata,linked_transaction_id,confirm_new,refund_of_id,classification_intent)
-      SELECT r.id,$1,$2,r.source_row,r.transaction_date,r.description,r.amount_minor,r.balance_after_minor,r.source_operation_id,r.transaction_type,r.selected,r.category_id,r.duplicate_candidate,r.report_metadata,r.linked_transaction_id,r.confirm_new,r.refund_of_id,r.classification_intent
-      FROM jsonb_to_recordset($3::jsonb) AS r(id uuid,source_row integer,transaction_date date,description text,amount_minor bigint,balance_after_minor bigint,source_operation_id text,transaction_type text,selected boolean,category_id uuid,duplicate_candidate boolean,report_metadata jsonb,linked_transaction_id uuid,confirm_new boolean,refund_of_id uuid,classification_intent jsonb)`,
+      `INSERT INTO wallet.import_items(id,user_id,batch_id,source_row,transaction_date,description,amount_minor,balance_after_minor,source_operation_id,transaction_type,selected,category_id,duplicate_candidate,report_metadata,linked_transaction_id,confirm_new,refund_of_id,classification_intent,financial_ciphertext)
+      SELECT r.id,$1,$2,r.source_row,r.transaction_date,r.description,r.amount_minor,r.balance_after_minor,r.source_operation_id,r.transaction_type,r.selected,r.category_id,r.duplicate_candidate,r.report_metadata,r.linked_transaction_id,r.confirm_new,r.refund_of_id,r.classification_intent,r.financial_ciphertext
+      FROM jsonb_to_recordset($3::jsonb) AS r(id uuid,source_row integer,transaction_date date,description text,amount_minor bigint,balance_after_minor bigint,source_operation_id text,transaction_type text,selected boolean,category_id uuid,duplicate_candidate boolean,report_metadata jsonb,linked_transaction_id uuid,confirm_new boolean,refund_of_id uuid,classification_intent jsonb,financial_ciphertext jsonb)`,
       [this.db.userId, id, JSON.stringify(rows)],
     );
+    const balances = await this.storeBalances(id, statement);
     await this.db.query(
-      `UPDATE wallet.import_batches SET mapper_version=$3,opening_balance_minor=$4,closing_balance_minor=$5,version=version+1,
+      `UPDATE wallet.import_batches SET mapper_version=$3,opening_balance_minor=$4,closing_balance_minor=$5,amounts_ciphertext=$6,version=version+1,
       expires_at=CASE WHEN status='draft' THEN now()+interval '24 hours' ELSE expires_at END WHERE user_id=$1 AND id=$2 AND status IN ('draft','history')`,
-      [this.db.userId, id, mapperVersion, statement.openingBalance, statement.closingBalance],
+      [
+        this.db.userId,
+        id,
+        mapperVersion,
+        balances.openingBalance,
+        balances.closingBalance,
+        balances.ciphertext,
+      ],
     );
   }
   async applyAutomaticTypes(batchId: string, items: { id: string; transactionType: string }[]) {

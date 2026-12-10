@@ -1,5 +1,11 @@
-import { Inject, Injectable, ConflictException, NotFoundException } from '@nestjs/common';
+import { readTransactionAmount } from '../../../core/database/transaction-amount.js';
+import { readTransactionDescription } from '../../../core/database/transaction-description.js';
+import { Inject, Injectable, ConflictException, NotFoundException, Optional } from '@nestjs/common';
 import { createHash, randomUUID } from 'node:crypto';
+import {
+  FinancialCryptoService,
+  type FinancialEnvelope,
+} from '../../../core/crypto/financial-crypto.js';
 import { DatabaseService } from '../../../core/database/index.js';
 import {
   ACCOUNT_READS,
@@ -47,9 +53,28 @@ export class RecognitionService {
     @Inject(IdempotencyService) private readonly receipts: IdempotencyService,
   ) {}
   async queue() {
-    const records = await this.db.query(
+    const storedRecords = await this.db.query(
       `SELECT * FROM wallet.transactions t WHERE user_id=$1 AND reversed_at IS NULL AND category_id IS NULL AND NOT category_choice_explicit AND managed_kind IS NULL AND transfer_group_id IS NULL AND refund_of_id IS NULL AND balance_adjustment IS NULL AND transaction_type IN ('income','expense','unclassified') AND NOT EXISTS(SELECT 1 FROM wallet.financial_accounts a WHERE a.id=t.account_id AND (a.archived_at IS NOT NULL OR a.type IN ('credit_card','investment'))) AND NOT EXISTS(SELECT 1 FROM wallet.transactions r WHERE r.refund_of_id=t.id AND r.reversed_at IS NULL) ORDER BY transaction_date DESC,id LIMIT 500`,
       [this.db.userId],
+    );
+    const records = await Promise.all(
+      storedRecords.map(
+        async (row) =>
+          ({
+            ...row,
+            amount_minor: await readTransactionAmount(this.db, {
+              id: row.id,
+              amount_minor: row.amount_minor,
+              amount_ciphertext: row.amount_ciphertext,
+            }),
+            description: await readTransactionDescription(
+              this.db,
+              row.id,
+              row.description,
+              row.description_ciphertext,
+            ),
+          }) as typeof row,
+      ),
     );
     const accounts = await this.accounts.list(),
       categories = (await this.categories.list()).filter((c) => !c.archived),
@@ -198,9 +223,10 @@ export class RecognitionService {
   async preview(signatures: string[]) {
     const items = await this.chosen(signatures),
       id = randomUUID();
-    await this.db.query(
-      'INSERT INTO wallet.recognition_previews(id,user_id,actor_id,payload) VALUES($1,$2,$3,$4)',
-      [id, this.db.userId, this.db.actorId, JSON.stringify(items)],
+    await this.db.queryProtected(
+      { entity: 'recognition-preview', operation: 'write', recordId: id, value: items },
+      'INSERT INTO wallet.recognition_previews(id,user_id,actor_id,payload,payload_ciphertext) VALUES($1,$2,$3,$4,$5)',
+      [id, this.db.userId, this.db.actorId],
     );
     return { id, items };
   }
@@ -214,13 +240,16 @@ export class RecognitionService {
   }
   async confirm(id: string, key: string) {
     return this.receipts.execute('recognition.confirm', key, { id }, async () => {
-      const [preview] = await this.db.query(
+      const [preview] = await this.db.queryProtected(
+        { entity: 'recognition-preview', operation: 'read' },
         'SELECT * FROM wallet.recognition_previews WHERE id=$1 AND user_id=$2 AND actor_id=$3 AND expires_at>clock_timestamp() FOR UPDATE',
         [id, this.db.userId, this.db.actorId],
       );
       if (!preview || preview.confirmed_at)
         throw new NotFoundException('Prévia encerrada. Revise as sugestões novamente.');
-      const items = await this.chosen((preview.payload as Choice[]).map((c) => c.signature));
+      const items = await this.chosen(
+        (preview.payload as Choice[]).map((choice) => choice.signature),
+      );
       for (const id of [...new Set(items.map((c) => c.accountId))].sort())
         await this.accounts.find(id, true);
       for (const c of items) {
@@ -253,32 +282,34 @@ export class RecognitionService {
             key + ':' + c.transactionId,
           );
         } else {
-          await this.db.query(
-            'UPDATE wallet.transactions SET counterparty_id=$3,category_id=$4,transaction_type=$5,classification_rule_id=$6,version=version+1 WHERE user_id=$1 AND id=$2',
-            [
-              this.db.userId,
-              c.transactionId,
-              c.counterpartyId,
-              c.categoryId,
-              c.transactionType,
-              c.classificationRuleId,
-            ],
+          await this.db.runTransactionAction('transaction_classified', () =>
+            this.db.query(
+              'UPDATE wallet.transactions SET counterparty_id=$3,category_id=$4,transaction_type=$5,classification_rule_id=$6,version=version+1 WHERE user_id=$1 AND id=$2',
+              [
+                this.db.userId,
+                c.transactionId,
+                c.counterpartyId,
+                c.categoryId,
+                c.transactionType,
+                c.classificationRuleId,
+              ],
+            ),
           );
-          await this.db.query(
-            'INSERT INTO wallet.recognition_changes(id,user_id,transaction_id,actor_id,before_data,after_version) VALUES($1,$2,$3,$4,$5,$6)',
-            [
-              randomUUID(),
-              this.db.userId,
-              c.transactionId,
-              this.db.actorId,
-              JSON.stringify({
+          const changeId = randomUUID();
+          await this.db.queryProtected(
+            {
+              entity: 'recognition-change',
+              operation: 'write',
+              recordId: changeId,
+              value: {
                 counterpartyId: t.counterparty_id,
                 categoryId: t.category_id,
                 transactionType: t.transaction_type,
                 classificationRuleId: t.classification_rule_id,
-              }),
-              c.version + 1,
-            ],
+              },
+            },
+            'INSERT INTO wallet.recognition_changes(id,user_id,transaction_id,actor_id,after_version,before_data,before_data_ciphertext) VALUES($1,$2,$3,$4,$5,$6,$7)',
+            [changeId, this.db.userId, c.transactionId, this.db.actorId, c.version + 1],
           );
         }
       }
@@ -297,8 +328,9 @@ export class RecognitionService {
   }
   async undo(id: string, key: string) {
     return this.receipts.execute('recognition.undo', key, { id }, async () => {
-      const [change] = await this.db.query(
-        'SELECT * FROM wallet.recognition_changes WHERE user_id=$1 AND id=$2 FOR UPDATE',
+      const [change] = await this.db.queryProtected(
+        { entity: 'recognition-change', operation: 'read' },
+        'SELECT id,transaction_id,undone_at,after_version,before_data AS payload,before_data_ciphertext AS payload_ciphertext FROM wallet.recognition_changes WHERE user_id=$1 AND id=$2 FOR UPDATE',
         [this.db.userId, id],
       );
       if (!change || change.undone_at)
@@ -315,17 +347,19 @@ export class RecognitionService {
       );
       if (locked.version !== change.after_version || locked.reversed_at || locked.managed_kind)
         throw new ConflictException('O lançamento foi editado depois. Revise-o em Movimentações.');
-      const b = change.before_data;
-      await this.db.query(
-        'UPDATE wallet.transactions SET counterparty_id=$3,category_id=$4,transaction_type=$5,classification_rule_id=$6,version=version+1 WHERE user_id=$1 AND id=$2',
-        [
-          this.db.userId,
-          t.id,
-          b.counterpartyId,
-          b.categoryId,
-          b.transactionType,
-          b.classificationRuleId,
-        ],
+      const b = change.payload;
+      await this.db.runTransactionAction('transaction_classified', () =>
+        this.db.query(
+          'UPDATE wallet.transactions SET counterparty_id=$3,category_id=$4,transaction_type=$5,classification_rule_id=$6,version=version+1 WHERE user_id=$1 AND id=$2',
+          [
+            this.db.userId,
+            t.id,
+            b.counterpartyId,
+            b.categoryId,
+            b.transactionType,
+            b.classificationRuleId,
+          ],
+        ),
       );
       await this.db.query(
         'UPDATE wallet.recognition_changes SET undone_at=clock_timestamp() WHERE id=$1',

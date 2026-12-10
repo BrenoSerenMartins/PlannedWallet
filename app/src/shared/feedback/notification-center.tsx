@@ -37,15 +37,20 @@ export function NotificationCenter() {
         open={open}
         onOpenChange={setOpen}
         title="Notificações"
-        description="Alertas financeiros salvos e avisos recentes deste espaço."
+        description="Alertas e avisos deste espaço."
       >
+        {!items.length && financial.data?.items.length === 0 && !financial.isError && (
+          <EmptyState
+            icon={<Bell size={20} aria-hidden="true" />}
+            title="Nenhuma notificação"
+            compact
+          />
+        )}
         <FinancialAlerts query={financial} onClose={() => setOpen(false)} />
-        {!items.length ? (
-          <EmptyState title="Nenhum aviso por aqui" compact />
-        ) : (
+        {!!items.length && (
           <>
             <div className="notification-history-tools">
-              <span>{items.length} avisos</span>
+              <h3>Avisos recentes</h3>
               <button className="text-button" onClick={clear}>
                 Limpar notificações
               </button>

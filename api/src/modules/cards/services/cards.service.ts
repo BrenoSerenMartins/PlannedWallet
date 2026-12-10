@@ -1070,46 +1070,48 @@ export class CardsService implements CardForecast, ManagedBackup<CardsSnapshot> 
     return { id: purchaseId };
   }
   async refund(id: string, input: CardRefundDto, version: string, key: string) {
-    return this.receipts.execute('card.refund', key, { id, input, version }, async () => {
-      const card = await this.lockedCard(id, version);
-      const data = await this.repo.snapshot();
-      const original = data.entries.find(
-        (e) =>
-          e.id === input.entryId && e.cardId === id && e.kind === 'purchase' && e.transactionId,
-      );
-      if (!original) throw new NotFoundException('Parcela não encontrada.');
-      const [entry] = await this.ledger.managedEntries([original.transactionId!]);
-      if (!entry) throw new ConflictException('Esta parcela foi cancelada.');
-      const bill = await this.ensureBill(card, input.billMonth);
-      if (bill.dueDate < entry.transactionDate)
-        throw new UnprocessableEntityException(
-          'O estorno deve entrar na fatura original ou em uma posterior.',
+    return this.repo.runTransactionAction('refund_recorded', async () => {
+      return this.receipts.execute('card.refund', key, { id, input, version }, async () => {
+        const card = await this.lockedCard(id, version);
+        const data = await this.repo.snapshot();
+        const original = data.entries.find(
+          (e) =>
+            e.id === input.entryId && e.cardId === id && e.kind === 'purchase' && e.transactionId,
         );
-      const credit = await this.ledger.postManaged(
-        {
-          accountId: card.accountId,
-          categoryId: entry.categoryId,
-          description: `Estorno · ${original.description}`,
+        if (!original) throw new NotFoundException('Parcela não encontrada.');
+        const [entry] = await this.ledger.managedEntries([original.transactionId!]);
+        if (!entry) throw new ConflictException('Esta parcela foi cancelada.');
+        const bill = await this.ensureBill(card, input.billMonth);
+        if (bill.dueDate < entry.transactionDate)
+          throw new UnprocessableEntityException(
+            'O estorno deve entrar na fatura original ou em uma posterior.',
+          );
+        const credit = await this.ledger.postManaged(
+          {
+            accountId: card.accountId,
+            categoryId: entry.categoryId,
+            description: `Estorno · ${original.description}`,
+            amount: input.amount,
+            transactionDate: bill.dueDate,
+            transactionType: 'expense',
+            refundOfId: entry.id,
+          },
+          'card',
+        );
+        await this.repo.saveEntry({
+          id: randomUUID(),
+          cardId: id,
+          purchaseId: original.purchaseId,
+          transactionId: credit.id,
+          billMonth: bill.month,
+          kind: 'refund',
+          installmentNumber: null,
           amount: input.amount,
-          transactionDate: bill.dueDate,
-          transactionType: 'expense',
-          refundOfId: entry.id,
-        },
-        'card',
-      );
-      await this.repo.saveEntry({
-        id: randomUUID(),
-        cardId: id,
-        purchaseId: original.purchaseId,
-        transactionId: credit.id,
-        billMonth: bill.month,
-        kind: 'refund',
-        installmentNumber: null,
-        amount: input.amount,
-        description: `Estorno · ${original.description}`,
+          description: `Estorno · ${original.description}`,
+        });
+        await this.repo.bump(id);
+        return { id: credit.id };
       });
-      await this.repo.bump(id);
-      return { id: credit.id };
     });
   }
   async cancelOpening(id: string, entryId: string, version: string, key: string) {

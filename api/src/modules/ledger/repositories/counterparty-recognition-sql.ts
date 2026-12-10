@@ -1,5 +1,5 @@
 import { comparableTextSql as comparable } from '../../../core/database/normalized-text.js';
-export const recognizedCounterpartiesSql = `WITH descriptions AS (
+export const recognizedCounterpartiesSql = (matchesParameter: string) => `WITH descriptions AS (
   SELECT t.id,t.source_kind,'description' AS identifier_kind,${comparable('t.description')} AS value
   FROM wallet.transactions t WHERE t.user_id=$1 AND t.account_id=$2 AND t.reversed_at IS NULL
   UNION
@@ -12,4 +12,6 @@ export const recognizedCounterpartiesSql = `WITH descriptions AS (
   JOIN wallet.counterparty_identifiers i ON i.user_id=$1 AND i.account_id=$2 AND i.enabled AND i.source_kind=d.source_kind AND i.identifier_kind=d.identifier_kind
     AND CASE WHEN i.identifier_kind='store_id' THEN btrim(i.value) ELSE ${comparable('i.value')} END=d.value
   JOIN wallet.counterparties c ON c.id=i.counterparty_id AND c.enabled
+  UNION
+  SELECT id,counterparty_id FROM jsonb_to_recordset(${matchesParameter}::jsonb) AS protected_matches(id uuid,counterparty_id uuid)
 ), recognized AS (SELECT id,min(counterparty_id::text)::uuid AS counterparty_id FROM observed GROUP BY id HAVING count(DISTINCT counterparty_id)=1)`;

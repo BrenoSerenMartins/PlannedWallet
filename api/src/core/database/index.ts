@@ -1,10 +1,19 @@
+import { readTransactionAmount } from './transaction-amount.js';
 import { Global, Inject, Injectable, Logger, Module, type OnModuleDestroy } from '@nestjs/common';
 import { AsyncLocalStorage } from 'node:async_hooks';
+import { randomUUID } from 'node:crypto';
 import { Pool, type QueryResultRow } from 'pg';
 import { BadRequestException, NotFoundException, ForbiddenException } from '@nestjs/common';
 import { requireUuid } from '../rest/index.js';
 import { Configuration } from '../config/index.js';
 import { databaseReadinessFailure } from './readiness-failure.js';
+import type { ProtectedPayloadCodec, ProtectedPayloadOperation } from './protected-payload.js';
+import type {
+  StoredTransactionActionChange,
+  TransactionActionEvent,
+  TransactionActionHandler,
+  TransactionActionType,
+} from './transaction-action.js';
 export interface SqlConnection {
   query<T extends QueryResultRow = QueryResultRow>(
     sql: string,
@@ -18,6 +27,7 @@ interface UserTransaction {
   workspaceId: string | null;
   connection: SqlConnection;
   rollbackOnly?: Error;
+  transactionActionActive?: boolean;
 }
 @Injectable()
 export class DatabaseService implements OnModuleDestroy {
@@ -26,6 +36,188 @@ export class DatabaseService implements OnModuleDestroy {
   private readinessState: string | undefined;
   private readonly requestedWorkspace = new AsyncLocalStorage<string | undefined>();
   private readonly requestedReadOnly = new AsyncLocalStorage<boolean>();
+  private readonly workspaceWriteFinalizers: Array<() => Promise<void>> = [];
+
+  private protectedPayloadCodec?: ProtectedPayloadCodec;
+
+  registerProtectedPayloadCodec(codec: ProtectedPayloadCodec) {
+    this.protectedPayloadCodec = codec;
+  }
+
+  async prepareProtectedPayload(
+    entity: string,
+    recordId: string,
+    value: unknown,
+    preserveCiphertext = false,
+  ) {
+    const [workspace] = await this.query<{ encrypt_financial_writes: boolean }>(
+      'SELECT encrypt_financial_writes FROM wallet.workspaces WHERE id=$1 AND user_id=$2 FOR SHARE',
+      [this.workspaceId, this.userId],
+    );
+    if (!workspace) throw new Error('Financial write policy is unavailable.');
+    if (!workspace.encrypt_financial_writes && !preserveCiphertext)
+      return { plain: value, ciphertext: null };
+    if (!this.protectedPayloadCodec) throw new Error('Financial payload codec is unavailable.');
+    const ciphertext = await this.protectedPayloadCodec.encode(entity, recordId, value);
+    return { plain: null, ciphertext };
+  }
+
+  async restoreProtectedPayload<T>(
+    entity: string,
+    recordId: string,
+    plain: T,
+    ciphertext: object | null,
+  ): Promise<T> {
+    if (ciphertext == null) return plain;
+    if (!this.protectedPayloadCodec) throw new Error('Financial payload codec is unavailable.');
+    return (await this.protectedPayloadCodec.decode(entity, recordId, ciphertext)) as T;
+  }
+
+  async queryProtected(
+    operation: ProtectedPayloadOperation,
+    sql: string,
+    values: unknown[] = [],
+  ): Promise<QueryResultRow[]> {
+    const { entity } = operation;
+    if (operation.operation === 'write') {
+      const { plain, ciphertext } = await this.prepareProtectedPayload(
+        entity,
+        operation.recordId,
+        operation.value,
+      );
+      return this.query(sql, [...values, ciphertext ? null : JSON.stringify(plain), ciphertext]);
+    }
+
+    // Protected payloads must never be opened outside a verified workspace.
+    if (!this.scope.getStore()?.workspaceId)
+      throw new BadRequestException('Selecione um espaço financeiro.');
+    const rows = await this.query(sql, values);
+    return Promise.all(
+      rows.map(async (row) => {
+        const recordId =
+          typeof row.id === 'string'
+            ? row.id
+            : Array.isArray(row.id) &&
+                row.id.every((part) => part === null || typeof part === 'string')
+              ? JSON.stringify(row.id)
+              : null;
+        if (!('payload_ciphertext' in row) || !('payload' in row) || recordId === null)
+          throw new Error('Protected payload query omitted required columns.');
+        const { payload_ciphertext: ciphertext, ...data } = row;
+        if (ciphertext == null) return data;
+        if (data.payload !== null)
+          throw new Error('Protected payload has more than one stored representation.');
+        const payload = await this.restoreProtectedPayload(
+          entity,
+          recordId,
+          data.payload,
+          ciphertext,
+        );
+        return { ...data, payload };
+      }),
+    );
+  }
+
+  private readonly transactionActionHandlers = new Map<
+    TransactionActionType,
+    Set<TransactionActionHandler>
+  >();
+
+  onTransactionAction(type: TransactionActionType, handler: TransactionActionHandler) {
+    const handlers =
+      this.transactionActionHandlers.get(type) ?? new Set<TransactionActionHandler>();
+    handlers.add(handler);
+    this.transactionActionHandlers.set(type, handlers);
+    return () => handlers.delete(handler);
+  }
+
+  async runTransactionAction<T>(type: TransactionActionType, action: () => Promise<T>): Promise<T> {
+    const scope = this.scope.getStore();
+    if (!scope?.workspaceId)
+      throw new Error('Transaction action requires a workspace transaction.');
+    if (scope.transactionActionActive) return action();
+    const actionId = randomUUID();
+    await this.query('SAVEPOINT transaction_action');
+    scope.transactionActionActive = true;
+    try {
+      await this.query("SELECT set_config('wallet.transaction_action',$1,true)", [actionId]);
+      const result = await action();
+      await this.query("SELECT set_config('wallet.transaction_action','',true)");
+      const changes = await this.query<StoredTransactionActionChange>(
+        `DELETE FROM wallet.transaction_action_changes WHERE action_id=$1
+         RETURNING transaction_id AS "transactionId",before_state AS "before",after_state AS "after"`,
+        [actionId],
+      );
+      if (changes.length) {
+        changes.sort((a, b) => a.transactionId.localeCompare(b.transactionId));
+        const event = {
+          actionId,
+          type,
+          workspaceId: scope.workspaceId,
+          changes: await Promise.all(
+            changes.map(async (change) => ({
+              transactionId: change.transactionId,
+              before: await this.openActionState(change.transactionId, change.before),
+              after: await this.openActionState(change.transactionId, change.after),
+            })),
+          ),
+        };
+        await this.applyTransactionActionTotals(event);
+
+        for (const handler of this.transactionActionHandlers.get(type) ?? []) await handler(event);
+      }
+      await this.query('RELEASE SAVEPOINT transaction_action');
+      return result;
+    } catch (error) {
+      try {
+        await this.query('ROLLBACK TO SAVEPOINT transaction_action');
+        await this.query('RELEASE SAVEPOINT transaction_action');
+      } catch {
+        scope.rollbackOnly = new Error('Transaction action rollback failed.');
+      }
+      throw error;
+    } finally {
+      scope.transactionActionActive = false;
+    }
+  }
+
+  private async openActionState(
+    id: string,
+    state: StoredTransactionActionChange['before'],
+  ): Promise<TransactionActionEvent['changes'][number]['before']> {
+    if (!state) return null;
+    const { amountMinor, amountCiphertext, ...metadata } = state;
+    if (amountMinor == null && amountCiphertext == null && state.reversedAt) return null;
+    const amount = await readTransactionAmount(this, {
+      id,
+      amount_minor: amountMinor,
+      amount_ciphertext: amountCiphertext,
+    });
+    return { ...metadata, amountMinor: amount.toString() };
+  }
+
+  async pendingProtectedTransactionChanges() {
+    if (!this.scope.getStore()?.transactionActionActive) return [];
+    return this.query<StoredTransactionActionChange>(
+      `SELECT transaction_id AS "transactionId",before_state AS "before",after_state AS "after"
+       FROM wallet.transaction_action_changes
+       WHERE action_id=nullif(current_setting('wallet.transaction_action',true),'')::uuid
+         AND (before_state->>'amountCiphertext' IS NOT NULL OR after_state->>'amountCiphertext' IS NOT NULL)`,
+    );
+  }
+
+  private async applyTransactionActionTotals(event: TransactionActionEvent) {
+    await this.query('SELECT wallet.apply_transaction_action_totals($1,$2,$3::jsonb)', [
+      this.userId,
+      event.workspaceId,
+      JSON.stringify(event.changes),
+    ]);
+  }
+
+  beforeWorkspaceWriteCommit(finalize: () => Promise<void>) {
+    this.workspaceWriteFinalizers.push(finalize);
+  }
+
   withWorkspace(id: string | undefined, next: () => void, readOnly = false) {
     this.requestedReadOnly.run(readOnly, () => this.requestedWorkspace.run(id, next));
   }
@@ -148,6 +340,10 @@ export class DatabaseService implements OnModuleDestroy {
       };
       const result = await this.scope.run(context, action);
       if (context.rollbackOnly) throw context.rollbackOnly;
+      if (!readOnly && context.workspaceId)
+        await this.scope.run(context, async () => {
+          for (const finalize of this.workspaceWriteFinalizers) await finalize();
+        });
       await connection.query('COMMIT');
       return result;
     } catch (error) {

@@ -252,3 +252,72 @@ body .notification-toast .icon-button {
   align-items: center;
   gap: 4px;
 }
+
+.persistent-alerts {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.persistent-alerts h3,
+.notification-history-tools h3 {
+  margin: 0;
+  color: var(--text);
+  font-size: var(--text-title);
+}
+
+.financial-notification-list li {
+  padding-block: 12px;
+}
+
+.financial-notification-list li[data-unread='true'] > svg {
+  color: var(--gold-primary);
+}
+
+.financial-notification-content {
+  flex: 1;
+  min-width: 0;
+}
+
+.financial-notification-content p {
+  margin: 0;
+  font-size: var(--text-title);
+}
+
+.financial-notification-actions,
+.financial-notification-tools {
+  display: flex;
+  align-items: center;
+  gap: 4px 8px;
+}
+
+.financial-notification-actions {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+
+.notification-preferences {
+  border-top: 1px solid var(--border);
+}
+
+.notification-preferences > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  border-radius: var(--radius-sm);
+  list-style: none;
+  cursor: pointer;
+}
+
+.notification-preferences > summary::-webkit-details-marker {
+  display: none;
+}
+
+.notification-preferences > summary > svg:last-child {
+  margin-inline-start: auto;
+}
+
+.notification-preferences[open] > summary > svg:last-child {
+  transform: rotate(180deg);
+}

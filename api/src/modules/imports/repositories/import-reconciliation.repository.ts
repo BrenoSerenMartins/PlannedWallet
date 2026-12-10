@@ -1,3 +1,13 @@
+import {
+  readTransactionAmount,
+  sumTransactionAmounts,
+} from '../../../core/database/transaction-amount.js';
+import { readTransactionDescription } from '../../../core/database/transaction-description.js';
+import {
+  readSourceEvidence,
+  type StoredSourceEvidence,
+} from '../../../core/database/source-evidence-storage.js';
+import { readImportItem } from '../../../core/database/import-item-payload.js';
 import { Inject, Injectable } from '@nestjs/common';
 import { DatabaseService } from '../../../core/database/index.js';
 import { isoDate } from '../../../core/rest/index.js';
@@ -17,28 +27,44 @@ export class ImportReconciliationRepository {
   constructor(@Inject(DatabaseService) private readonly db: DatabaseService) {}
   async refundOrigins(accountId: string, to: string) {
     const rows = await this.db.query(
-      `SELECT t.id,t.description,t.category_id,t.transaction_type,t.amount_minor,t.transaction_date,t.source_operation_id,
-      abs(t.amount_minor)-coalesce((SELECT sum(abs(r.amount_minor)) FROM wallet.transactions r WHERE r.refund_of_id=t.id AND r.reversed_at IS NULL),0) AS remaining
+      `SELECT t.id,t.description,t.description_ciphertext,t.category_id,t.transaction_type,t.amount_minor,t.amount_ciphertext,t.transaction_date,t.source_operation_id,
+      coalesce((SELECT jsonb_agg(jsonb_build_object('id',r.id,'amount_minor',r.amount_minor::text,'amount_ciphertext',r.amount_ciphertext))
+         FROM wallet.transactions r WHERE r.refund_of_id=t.id AND r.reversed_at IS NULL),'[]'::jsonb) AS refunds
       FROM wallet.transactions t WHERE t.user_id=$1 AND t.account_id=$2 AND t.reversed_at IS NULL AND t.refund_of_id IS NULL AND t.balance_adjustment IS NULL AND t.transaction_type IN ('income','expense') AND t.transaction_date<=$3 ORDER BY t.transaction_date DESC,t.id LIMIT 20001`,
       [this.db.userId, accountId, to],
     );
-    return rows.map((row) => ({
-      id: row.id,
-      description: row.description,
-      categoryId: row.category_id as string | null,
-      transactionType: row.transaction_type as 'income' | 'expense',
-      amount: Number(row.amount_minor),
-      remaining: Number(row.remaining),
-      date: isoDate(row.transaction_date),
-      reference: row.source_operation_id as string | null,
-    }));
+    return Promise.all(
+      rows.map(async (row) => {
+        const amount = await readTransactionAmount(this.db, {
+          id: row.id,
+          amount_minor: row.amount_minor,
+          amount_ciphertext: row.amount_ciphertext,
+        });
+        const refunded = await sumTransactionAmounts(this.db, row.refunds, true);
+        return {
+          id: row.id,
+          description: await readTransactionDescription(
+            this.db,
+            row.id,
+            row.description,
+            row.description_ciphertext,
+          ),
+          categoryId: row.category_id as string | null,
+          transactionType: row.transaction_type as 'income' | 'expense',
+          amount: Number(amount),
+          remaining: Number((amount < 0n ? -amount : amount) - refunded),
+          date: isoDate(row.transaction_date),
+          reference: row.source_operation_id as string | null,
+        };
+      }),
+    );
   }
   async candidates(accountId: string, references: string[], from: string, to: string) {
     const rows = await this.db.query(
-      `SELECT t.id,t.description,t.amount_minor AS current_amount,t.transaction_date AS current_date,coalesce(i.source_operation_id,t.source_operation_id) AS reference,
-       coalesce(i.transaction_date,t.transaction_date) AS original_date,coalesce(i.amount_minor,t.amount_minor) AS original_amount,
-       i.balance_after_minor,b.report_type,i.report_metadata,coalesce(i.description,t.description) AS original_description,
-       coalesce((SELECT jsonb_agg(jsonb_build_object('key',s.source_key,'data',s.source_data)) FROM wallet.transaction_sources s WHERE s.transaction_id=t.id),'[]'::jsonb) AS evidence
+      `SELECT t.id,t.description,t.description_ciphertext,t.amount_minor AS current_amount,t.amount_ciphertext,t.transaction_date AS current_date,coalesce(i.source_operation_id,t.source_operation_id) AS reference,
+       coalesce(i.transaction_date,t.transaction_date) AS original_date,
+       b.report_type,CASE WHEN i.id IS NOT NULL THEN to_jsonb(i) END AS original_item,
+       coalesce((SELECT jsonb_agg(to_jsonb(s) ORDER BY s.source_key) FROM wallet.transaction_sources s WHERE s.transaction_id=t.id),'[]'::jsonb) AS evidence
        FROM wallet.transactions t LEFT JOIN wallet.import_items i ON i.batch_id=t.import_batch_id AND i.source_row=t.source_row
        LEFT JOIN wallet.import_batches b ON b.id=t.import_batch_id
        WHERE t.user_id=$1 AND t.account_id=$2 AND t.reversed_at IS NULL AND t.balance_adjustment IS NULL
@@ -48,40 +74,66 @@ export class ImportReconciliationRepository {
        ORDER BY t.id LIMIT 20001`,
       [this.db.userId, accountId, references, from, to],
     );
-    return rows.map((row) => {
-      const source: SourceEvidence | null =
-        row.reference && row.report_type
-          ? {
-              reportType: row.report_type,
-              description: row.original_description,
-              ...(row.report_type === 'settlement' && row.report_metadata?.storeId
-                ? { storeId: row.report_metadata.storeId }
-                : {}),
-              reference: row.reference,
-              date: isoDate(row.original_date),
-              amount: Number(row.original_amount),
-              balance: row.balance_after_minor == null ? null : Number(row.balance_after_minor),
-              eventType: row.report_metadata?.eventType ?? null,
-              timestamp:
-                row.report_type === 'settlement'
-                  ? (row.report_metadata?.settlementTimestamp ?? null)
-                  : null,
-              installmentNumber: row.report_metadata?.installmentNumber ?? null,
-            }
+    return Promise.all(
+      rows.map(async (row) => {
+        const description = await readTransactionDescription(
+          this.db,
+          row.id,
+          row.description,
+          row.description_ciphertext,
+        );
+        const original = row.original_item
+          ? await readImportItem(this.db, row.original_item)
           : null;
-      return {
-        id: row.id,
-        modified:
-          Number(row.current_amount) !== Number(row.original_amount) ||
-          isoDate(row.current_date) !== isoDate(row.original_date),
-        reference: row.reference,
-        date: isoDate(row.original_date),
-        amount: Number(row.original_amount),
-        description: row.description,
-        source,
-        evidence: row.evidence as { key: string; data: SourceEvidence }[],
-      };
-    });
+        const metadata = original?.report_metadata as
+          (SourceEvidence & { settlementTimestamp?: string }) | undefined;
+        const currentAmount = Number(
+          await readTransactionAmount(this.db, {
+            id: row.id,
+            amount_minor: row.current_amount,
+            amount_ciphertext: row.amount_ciphertext,
+          }),
+        );
+        const amount = Number(original?.amount_minor ?? currentAmount);
+        const source: SourceEvidence | null =
+          row.reference && row.report_type
+            ? {
+                reportType: row.report_type,
+                description: original?.description ?? description,
+                ...(row.report_type === 'settlement' && metadata?.storeId
+                  ? { storeId: metadata.storeId }
+                  : {}),
+                reference: row.reference,
+                date: isoDate(row.original_date),
+                amount: amount,
+                balance:
+                  original?.balance_after_minor == null
+                    ? null
+                    : Number(original.balance_after_minor),
+                eventType: metadata?.eventType ?? null,
+                timestamp:
+                  row.report_type === 'settlement' ? (metadata?.settlementTimestamp ?? null) : null,
+                installmentNumber: metadata?.installmentNumber ?? null,
+              }
+            : null;
+        return {
+          id: row.id,
+          modified:
+            currentAmount !== amount || isoDate(row.current_date) !== isoDate(row.original_date),
+          reference: row.reference,
+          date: isoDate(row.original_date),
+          amount: amount,
+          description,
+          source,
+          evidence: await Promise.all(
+            (row.evidence as StoredSourceEvidence[]).map(async (evidence) => ({
+              key: evidence.source_key,
+              data: await readSourceEvidence(this.db, evidence),
+            })),
+          ),
+        };
+      }),
+    );
   }
   async link(batchId: string, itemId: string, transactionId: string, sourceKey: string | null) {
     await this.db.query(

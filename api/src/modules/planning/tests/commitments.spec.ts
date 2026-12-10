@@ -1,4 +1,5 @@
 import 'reflect-metadata';
+import { FinancialCryptoService } from '../../../core/crypto/financial-crypto.js';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { TestDatabase } from '../../../../test/database-harness.js';
@@ -441,4 +442,43 @@ it('refuses to link a payment changed since candidate review', async () => {
       (r) => r.scheduleId === rule.id,
     ),
   ).toBe(false);
+});
+
+it('round-trips commitment amounts and occurrence snapshots through encrypted storage', async () => {
+  const bank = await account('Encrypted commitments');
+  await run(async () => {
+    const crypto = new FinancialCryptoService(db.service, {
+      appDataKey: Buffer.alloc(32, 7).toString('base64'),
+    } as never);
+    crypto.onModuleInit();
+    const repo = new CommitmentsRepository(db.service);
+    const schedule = input(bank.id);
+    const id = await repo.create(schedule);
+    const record = {
+      scheduleId: id,
+      dueDate: schedule.startDate,
+      transactionId: null,
+      status: 'skipped' as const,
+      snapshot: schedule,
+    };
+    await repo.record(record);
+    while (await crypto.migrateFinancialCopies(true)) {
+      // Existing fixtures can span more than one batch.
+    }
+    expect((await repo.schedules()).find((row) => row.id === id)?.amount).toBe(2000);
+    expect((await repo.records()).find((row) => row.scheduleId === id)).toEqual(record);
+    await repo.update(id, { ...schedule, amount: 3200 });
+    await repo.record({ ...record, snapshot: { ...schedule, amount: 3100 } });
+    const [stored] = await db.service.query(
+      'SELECT amount_minor,amount_ciphertext FROM wallet.commitment_schedules WHERE id=$1',
+      [id],
+    );
+    expect(stored.amount_minor).toBeNull();
+    expect(stored.amount_ciphertext.v).toBe(2);
+    while (await crypto.migrateFinancialCopies(false)) {
+      // Restore the test workspace to its original storage mode.
+    }
+    expect((await repo.schedules()).find((row) => row.id === id)?.amount).toBe(3200);
+    expect((await repo.records()).find((row) => row.scheduleId === id)?.snapshot.amount).toBe(3100);
+  });
 });

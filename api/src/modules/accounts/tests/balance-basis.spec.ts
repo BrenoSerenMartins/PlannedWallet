@@ -1,4 +1,5 @@
 import 'reflect-metadata';
+import { FinancialCryptoService } from '../../../core/crypto/financial-crypto.js';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { TestDatabase } from '../../../../test/database-harness.js';
@@ -839,4 +840,215 @@ it('serves dashboard and account reads in a read-only request without upgrading 
     true,
     workspace.id,
   );
+});
+
+it('reads and edits encrypted account opening balances and converts them back', async () => {
+  await db.forUser(db.other, async () => {
+    const crypto = new FinancialCryptoService(db.service, {
+      appDataKey: Buffer.alloc(32, 7).toString('base64'),
+    } as never);
+    const repo = new AccountsRepository(db.service, crypto);
+    const references = new BalanceBasisRepository(db.service, repo);
+    const input = {
+      name: 'Encrypted balance',
+      institution: 'outro',
+      type: 'checking' as const,
+      openingBalance: 1250,
+      openingDate: '2026-08-01',
+    };
+    const id = await repo.create(input);
+    const basis = {
+      kind: 'manual' as const,
+      referenceDate: '2026-08-01',
+      referenceBalance: 1250,
+      originId: randomUUID(),
+    };
+    await references.write(id, 1250, basis);
+    expect(await repo.migrateOpeningBalances(true)).toBeGreaterThan(0);
+    expect(await repo.migrateOpeningBalances(true)).toBe(0);
+    const [reference] = await db.service.query(
+      'SELECT balance_basis FROM wallet.financial_accounts WHERE id=$1',
+      [id],
+    );
+    expect(reference.balance_basis.referenceBalance).toBeUndefined();
+    expect(reference.balance_basis.referenceBalanceCiphertext.v).toBe(2);
+    expect((await references.state(id))?.basis).toEqual(basis);
+
+    expect((await repo.list()).find((account) => account.id === id)?.balance).toBe(1250);
+    expect(
+      (await repo.positions(['2026-08-02'])).find((position) => position.accountId === id)?.balance,
+    ).toBe(1250);
+    await repo.update(id, { ...input, openingBalance: 500 });
+    expect(await references.state(id)).toMatchObject({ base: 500, balance: 500 });
+    await references.write(id, -300, { kind: 'legacy' });
+    const event = {
+      id: randomUUID(),
+      accountId: id,
+      operation: 'manual' as const,
+      previousBase: 500,
+      newBase: -300,
+      previousBasis: basis,
+      newBasis: { kind: 'legacy' as const },
+      reason: 'Encrypted correction',
+      details: { knownSameDayIds: [], expectedBalance: 500 },
+      undoOfId: null,
+      createdAt: new Date().toISOString(),
+    };
+    await references.append(event);
+    const [audit] = await db.service.query(
+      'SELECT previous_base_minor,new_base_minor,bases_ciphertext,previous_basis,reason,details FROM wallet.account_balance_history WHERE id=$1',
+      [event.id],
+    );
+    expect(audit.previous_base_minor).toBeNull();
+    expect(audit.new_base_minor).toBeNull();
+    expect(audit.bases_ciphertext.v).toBe(2);
+    expect(audit.previous_basis.referenceBalance).toBeUndefined();
+    expect(audit.reason).toBe('Histórico protegido');
+    expect(audit.details).toEqual({ knownSameDayIds: [] });
+    expect(await references.event(id, event.id)).toEqual(event);
+    while (await references.migrateHistoryBases(false)) {
+      // Restore every page of the test workspace.
+    }
+    expect(await references.event(id, event.id)).toEqual(event);
+
+    const [stored] = await db.service.query(
+      'SELECT opening_balance_minor,opening_balance_ciphertext FROM wallet.financial_accounts WHERE id=$1',
+      [id],
+    );
+    expect(stored.opening_balance_minor).toBeNull();
+    expect(stored.opening_balance_ciphertext.v).toBe(2);
+    expect(await repo.migrateOpeningBalances(false)).toBeGreaterThan(0);
+    expect(await repo.migrateOpeningBalances(false)).toBe(0);
+    expect(await references.state(id)).toMatchObject({ base: -300, balance: -300 });
+  });
+});
+
+it('converts copies of financial values without breaking idempotent command replay', async () => {
+  await db.forUser(db.other, async () => {
+    const crypto = new FinancialCryptoService(db.service, {
+      appDataKey: Buffer.alloc(32, 7).toString('base64'),
+    } as never);
+    crypto.onModuleInit();
+    const commands = new IdempotencyService(db.service);
+    const key = randomUUID();
+    const execute = vi.fn(async () => ({ amount: 1250 }));
+    await commands.execute('test-financial-copy', key, {}, execute);
+
+    const previewId = randomUUID();
+    await db.service.query(
+      'INSERT INTO wallet.restore_batches(id,user_id,payload) VALUES($1,$2,$3)',
+      [previewId, db.other, { accounts: [{ openingBalance: 1250 }] }],
+    );
+    while (await crypto.migrateFinancialCopies(true)) {
+      // Convert every page of fixtures in this workspace.
+    }
+    const [receipt] = await db.service.query(
+      'SELECT result,result_ciphertext FROM wallet.command_receipts WHERE idempotency_key=$1',
+      [key],
+    );
+    expect(receipt.result).toBeNull();
+    expect(receipt.result_ciphertext.v).toBe(2);
+    expect(await commands.execute('test-financial-copy', key, {}, execute)).toEqual({
+      amount: 1250,
+    });
+    expect(execute).toHaveBeenCalledTimes(1);
+
+    const previews = new RestoreRepository(db.service);
+    expect((await previews.find(previewId)).payload).toEqual({
+      accounts: [{ openingBalance: 1250 }],
+    });
+    while (await crypto.migrateFinancialCopies(false)) {
+      // Restore the test workspace to plaintext mode.
+    }
+    expect((await previews.find(previewId)).payload).toEqual({
+      accounts: [{ openingBalance: 1250 }],
+    });
+    expect(await commands.execute('test-financial-copy', key, {}, execute)).toEqual({
+      amount: 1250,
+    });
+    expect(execute).toHaveBeenCalledTimes(1);
+  });
+});
+
+it('intercepts protected writes using the workspace policy and rejects plaintext bypasses', async () => {
+  const crypto = new FinancialCryptoService(db.service, {
+    appDataKey: Buffer.alloc(32, 7).toString('base64'),
+  } as never);
+  crypto.onModuleInit();
+  const previews = new RestoreRepository(db.service);
+  const commands = new IdempotencyService(db.service);
+  const key = randomUUID();
+  const [workspace] = (
+    await db.engine.query<{ id: string }>(
+      'SELECT id FROM wallet.workspaces WHERE user_id=$1 AND is_default',
+      [db.other],
+    )
+  ).rows;
+  await db.engine.query('UPDATE wallet.workspaces SET encrypt_financial_writes=true WHERE id=$1', [
+    workspace.id,
+  ]);
+
+  try {
+    await db.forUser(db.other, async () => {
+      const payload = { accounts: [{ openingBalance: 1250 }] };
+      const id = await previews.create(payload as never);
+      const [stored] = await db.service.query(
+        'SELECT payload,payload_ciphertext FROM wallet.restore_batches WHERE id=$1',
+        [id],
+      );
+      expect(stored.payload).toBeNull();
+      expect(stored.payload_ciphertext.v).toBe(2);
+      expect(await previews.find(id)).toMatchObject({ payload });
+      expect(await previews.find(id)).not.toHaveProperty('payload_ciphertext');
+      await previews.confirm(id);
+      expect((await previews.find(id)).payload).toEqual({});
+
+      const execute = vi.fn(async () => ({ amount: 1250 }));
+      await commands.execute('test-protected-write', key, {}, execute);
+      expect(await commands.execute('test-protected-write', key, {}, execute)).toEqual({
+        amount: 1250,
+      });
+      expect(execute).toHaveBeenCalledTimes(1);
+      const [receipt] = await db.service.query(
+        'SELECT result,result_ciphertext FROM wallet.command_receipts WHERE idempotency_key=$1',
+        [key],
+      );
+      expect(receipt.result).toBeNull();
+      expect(receipt.result_ciphertext.v).toBe(2);
+
+      const entity = 'new-financial-object';
+      const recordId = randomUUID();
+      const value = {
+        amount: 1250,
+        futureField: { notes: ['description', null], flags: [false, true], count: 0 },
+      };
+      const sql = 'SELECT $1::uuid AS id,$2::jsonb AS payload,$3::jsonb AS payload_ciphertext';
+      const [encoded] = await db.service.queryProtected(
+        { entity, operation: 'write', recordId, value },
+        sql,
+        [recordId],
+      );
+      expect(encoded.payload).toBeNull();
+      expect(encoded.payload_ciphertext.v).toBe(2);
+      const [decoded] = await db.service.queryProtected({ entity, operation: 'read' }, sql, [
+        recordId,
+        encoded.payload,
+        encoded.payload_ciphertext,
+      ]);
+      expect(decoded).toEqual({ id: recordId, payload: value });
+    });
+    await expect(
+      db.forUser(db.other, () =>
+        db.service.query(
+          'INSERT INTO wallet.restore_batches(id,user_id,payload) VALUES($1,$2,$3)',
+          [randomUUID(), db.other, { accounts: [] }],
+        ),
+      ),
+    ).rejects.toThrow('Financial payload must be encrypted for this workspace');
+  } finally {
+    await db.engine.query(
+      'UPDATE wallet.workspaces SET encrypt_financial_writes=false WHERE id=$1',
+      [workspace.id],
+    );
+  }
 });

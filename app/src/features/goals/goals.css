@@ -75,13 +75,19 @@
   background: var(--rule-horizontal) bottom/100% 1px no-repeat;
 }
 .goal-account > span,
-.goal-event time {
+.goal-event-copy > span {
   font-size: 13px;
   color: var(--muted);
 }
-.goal-event > span {
-  flex: 1;
-  min-width: 160px;
+.goal-event-copy {
+  flex: 1 1 9rem;
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+.goal-event-value {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 @media (max-width: 600px) {
   .goal-metrics {
@@ -96,7 +102,4 @@
 }
 .goal-record {
   overflow-wrap: anywhere;
-}
-.goal-event > a {
-  min-width: 0;
 }

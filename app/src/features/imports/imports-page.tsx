@@ -1,3 +1,4 @@
+import { CheckboxField } from '../../shared/ui/controls/checkbox-field';
 import { useNotifications } from '../../shared/feedback/notification-provider';
 import { needsPdfPassword } from '../../shared/api/pdf-password';
 import {
@@ -661,15 +662,13 @@ export function ImportsPage() {
                           </p>
                         ))}
                         {cardPreview.replacesInvoiceId && cardPreview.status === 'review' && (
-                          <label>
-                            <input
-                              type="checkbox"
-                              checked={replaceConfirmed}
-                              onChange={(event) => setReplaceConfirmed(event.target.checked)}
-                            />
+                          <CheckboxField
+                            checked={replaceConfirmed}
+                            onChange={(checked) => setReplaceConfirmed(checked)}
+                          >
                             Substituir a importação já confirmada neste mês, preservando o histórico
                             anterior.
-                          </label>
+                          </CheckboxField>
                         )}
                         <ul className="card-invoice-import-preview">
                           {cardPreview.parsed.lines.map((line, index) => (

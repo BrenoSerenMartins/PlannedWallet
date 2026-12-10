@@ -1,3 +1,4 @@
+import { CheckboxField } from '../../shared/ui/controls/checkbox-field';
 import { PageHeader } from '../../shared/ui/page-header';
 import { SearchField } from '../../shared/ui/controls/search-field';
 import { useFinancialVisibility } from '../../shared/privacy/financial-visibility';
@@ -179,14 +180,9 @@ export function WealthPage() {
                     value={search}
                     onChange={(event) => setSearch(event.target.value)}
                   />
-                  <label className="finance-checkbox">
-                    <input
-                      type="checkbox"
-                      checked={archived}
-                      onChange={(e) => setArchived(e.target.checked)}
-                    />
+                  <CheckboxField checked={archived} onChange={(checked) => setArchived(checked)}>
                     Mostrar arquivados
-                  </label>
+                  </CheckboxField>
                 </div>
                 {!holdings.length ? (
                   <EmptyState

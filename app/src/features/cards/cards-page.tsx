@@ -1,3 +1,4 @@
+import { CheckboxField } from '../../shared/ui/controls/checkbox-field';
 import { IconAction } from '../../shared/ui/icon-action';
 import { PageHeader } from '../../shared/ui/page-header';
 import { cardHudArtwork } from './art/catalog';
@@ -156,14 +157,12 @@ export function CardsPage() {
             {all.some((card) => card.archived) && (
               <div className="card-directory-filters">
                 {' '}
-                <label className="finance-checkbox">
-                  <input
-                    type="checkbox"
-                    checked={showArchived}
-                    onChange={(e) => setShowArchived(e.target.checked)}
-                  />
+                <CheckboxField
+                  checked={showArchived}
+                  onChange={(checked) => setShowArchived(checked)}
+                >
                   Mostrar cartões arquivados
-                </label>
+                </CheckboxField>
               </div>
             )}
             {!cards.length ? (

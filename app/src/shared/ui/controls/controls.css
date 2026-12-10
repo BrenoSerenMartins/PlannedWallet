@@ -406,6 +406,7 @@ body .shared-search-field input:focus {
 }
 body label.toggle-field {
   display: flex;
+  flex-direction: row;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
@@ -413,6 +414,10 @@ body label.toggle-field {
   padding: 8px 12px;
   border-radius: var(--radius-sm);
   background: var(--surface-soft);
+}
+body label.toggle-field > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 body .toggle-field input[role='switch'] {
   appearance: none;
@@ -531,5 +536,92 @@ body .installment-stepper > .icon-button {
 
   .proportional-fields.value-date-fields {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+label.checkbox-field {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  gap: var(--compact-gap);
+  width: fit-content;
+  max-width: 100%;
+  min-height: 44px;
+  margin: 0;
+  cursor: pointer;
+}
+
+label.checkbox-field-icon {
+  width: 44px;
+  justify-content: center;
+}
+
+.checkbox-field-control {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: 0 0 20px;
+  height: 44px;
+}
+
+/* Keep the native control as the keyboard and pointer target. */
+.checkbox-field-control > input[type='checkbox'] {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: inherit;
+}
+
+.checkbox-field-icon .checkbox-field-control {
+  flex-basis: 100%;
+}
+
+.checkbox-field-mark {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border: 1px solid var(--muted);
+  border-radius: 5px;
+  background: var(--surface-soft);
+  color: transparent;
+  pointer-events: none;
+}
+
+.checkbox-field-control > input:checked + .checkbox-field-mark {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-text);
+}
+
+.checkbox-field-control > input:focus-visible + .checkbox-field-mark {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 3px;
+}
+
+.checkbox-field:has(input:disabled) {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.checkbox-field-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+@media (forced-colors: active) {
+  .checkbox-field-mark {
+    border-color: ButtonText;
+    background: Canvas;
+  }
+
+  .checkbox-field-control > input:checked + .checkbox-field-mark {
+    color: HighlightText;
+    background: Highlight;
+    border-color: Highlight;
+    forced-color-adjust: none;
   }
 }

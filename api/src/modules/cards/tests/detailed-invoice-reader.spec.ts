@@ -84,6 +84,42 @@ it('isolates Itaú purchase columns from offers and estimates older installment 
   expect(result?.warnings.join(' ')).toContain('estimado');
 });
 
+it('reads C6 PDF purchases by card and separates the previous payment', () => {
+  const cover = page([
+    [66, 'chegou no valor de R$ 95,00 .'],
+    [375, 'Vencimento:'],
+    [375, '10/01/2027'],
+  ]);
+  const primary = page([
+    [53, 'Transações do cartão principal'],
+    [58, 'Cartão C6 Virtual Final 1234'],
+    [60, '12 nov Loja Exemplo - Parcela 2/3 80,00'],
+    [60, '10 dez Inclusao de Pagamento 130,00'],
+    [60, '18 dez Estorno Exemplo -5,00'],
+  ]);
+  const additional = page([
+    [53, 'Transações dos cartões adicionais'],
+    [58, 'Cartão C6 Final 5678'],
+    [60, '22 dez Compra Exemplo 20,00'],
+  ]);
+  const offers = page([[60, '23 dez Oferta 500,00']]);
+  const result = readDetailedInvoice([cover, primary, additional, offers], '2026-09');
+  expect(result).toMatchObject({
+    institution: 'c6',
+    billMonth: '2027-01',
+    dueDate: '2027-01-10',
+    total: 9500,
+    movements: [{ date: '2026-12-10', amount: 13000, kind: 'payment' }],
+  });
+  expect(result?.lines.map(({ amount }) => amount)).toEqual([8000, -500, 2000]);
+  expect(result?.lines[0]).toMatchObject({
+    date: '2026-11-12',
+    description: 'Loja Exemplo',
+    installmentNumber: 2,
+    installmentCount: 3,
+  });
+});
+
 it('separates C6 settlement payments while keeping fee refunds and points credits', async () => {
   const result = await readCardInvoice(
     Buffer.from(

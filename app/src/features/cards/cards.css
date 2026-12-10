@@ -8,28 +8,6 @@
 .wealth-page .page-heading {
   margin-bottom: 0;
 }
-.cards-page .inline-actions,
-.wealth-page .inline-actions {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  flex-wrap: wrap;
-}
-.finance-checkbox {
-  display: flex !important;
-  align-items: center;
-  gap: 0.6rem !important;
-  min-height: 44px;
-  width: fit-content;
-  font-size: 0.875rem;
-}
-.finance-checkbox input {
-  width: 20px !important;
-  height: 20px !important;
-  min-height: 20px !important;
-  accent-color: var(--accent);
-  flex-shrink: 0;
-}
 .credit-selector {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(245px, 1fr));
@@ -349,12 +327,6 @@ body .cards-page .card-directory-surface .card-workspace-toolbar {
 }
 .card-directory-filters {
   padding: 12px 24px;
-}
-body .card-directory-filters .finance-checkbox {
-  flex-direction: row;
-  margin: 0;
-  color: var(--muted);
-  font-size: 12px;
 }
 .card-directory-empty {
   display: flex;

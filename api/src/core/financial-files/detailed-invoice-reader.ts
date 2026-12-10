@@ -150,5 +150,74 @@ function readItau(pages: Cell[][], billMonth: string): ParsedCardInvoice | null 
 }
 
 export function readDetailedInvoice(pages: Cell[][], billMonth: string) {
-  return readInter(pages, billMonth) ?? readItau(pages, billMonth);
+  return readInter(pages, billMonth) ?? readItau(pages, billMonth) ?? readC6(pages, billMonth);
+}
+
+function readC6(pages: Cell[][], billMonth: string): ParsedCardInvoice | null {
+  const cover = pages[0] ?? [];
+  const total = rows(cover)
+    .join(' ')
+    .match(/chegou no valor de\s+R\$\s*([\d.]+,\d{2})/i);
+  const dueLabel = cover.find((cell) => /^Vencimento:$/i.test(cell.text));
+  const due =
+    dueLabel &&
+    cover.find(
+      (cell) =>
+        Math.abs(cell.x - dueLabel.x) <= 4 &&
+        cell.y < dueLabel.y &&
+        dueLabel.y - cell.y <= 28 &&
+        /^\d{2}\/\d{2}\/\d{4}$/.test(cell.text),
+    );
+  if (
+    !total ||
+    !due ||
+    !pages.some((page) => page.some((cell) => /\bCartão C6\b/i.test(cell.text)))
+  )
+    return null;
+
+  const dueDate = date(due.text, billMonth);
+  const invoiceMonth = dueDate.slice(0, 7);
+  const lines: CardInvoiceLine[] = [];
+  const movements: NonNullable<ParsedCardInvoice['movements']> = [];
+  for (const page of pages) {
+    const detail = rows(page);
+    const heading = detail.findIndex((row) =>
+      /^Transações d(?:o cartão principal|os cartões adicionais)$/i.test(row),
+    );
+    if (heading < 0) continue;
+    for (const row of detail.slice(heading + 1)) {
+      const match = row.match(
+        /^(\d{2}) ([a-zç]{3})\.? (.+?)\s+((?:[-−]\s*)?(?:R\$\s*)?[\d.]+,\d{2})$/i,
+      );
+      if (!match) continue;
+      const [, day, monthLabel, label, rawAmount] = match;
+      const month = months.indexOf(monthLabel.toLowerCase());
+      if (month < 0) continue;
+      const rawDate = `${day}/${String(month + 1).padStart(2, '0')}`;
+      const amount = money(rawAmount.replace('−', '-'));
+      if (/^Inclus[aã]o de Pagamento$/i.test(label)) {
+        movements.push({
+          date: date(rawDate, invoiceMonth),
+          description: label,
+          amount: Math.abs(amount),
+          kind: 'payment',
+        });
+        continue;
+      }
+      const installmentLabel = label.replace(
+        /\s+-\s+Parcela (\d+)\/(\d+)$/i,
+        ' (Parcela $1 de $2)',
+      );
+      lines.push(purchase(rawDate, installmentLabel, amount, invoiceMonth));
+    }
+  }
+  if (!lines.length) return null;
+  const result = validate(lines, invoiceMonth, 'pdf', money(total[1]));
+  if (lines.some((line) => line.installmentNumber))
+    result.warnings.push(
+      'O ano da compra parcelada sem data completa foi estimado. Confira antes de confirmar.',
+    );
+  if (lines.reduce((sum, line) => sum + line.amount, 0) !== result.total)
+    result.warnings.push('As compras identificadas não somam o total da fatura.');
+  return { ...result, institution: 'c6', dueDate, movements };
 }

@@ -115,10 +115,7 @@ export function GoalsPage() {
                 </p>
               )}
               {g.underfunded && (
-                <p className="negative-text">
-                  O saldo de uma conta caiu abaixo do reservado. Revise as alocações; os valores da
-                  meta foram preservados.
-                </p>
+                <p className="negative-text">Saldo da conta abaixo do valor reservado.</p>
               )}
               {g.status !== 'archived' && (
                 <Button className="secondary" onClick={() => setAllocation(g)}>
@@ -132,12 +129,18 @@ export function GoalsPage() {
                 ) : (
                   g.allocations.map((e) => (
                     <div className="goal-event" key={e.id}>
-                      <span>
-                        {e.delta > 0 ? 'Reservado' : 'Liberado'} ·{' '}
-                        {query.data.accounts.find((a) => a.accountId === e.accountId)?.name} ·{' '}
-                        {money(Math.abs(e.delta))}
-                      </span>
-                      <time>{new Date(e.createdAt).toLocaleDateString('pt-BR')}</time>
+                      <div className="goal-event-copy">
+                        <strong>{e.delta > 0 ? 'Reservado' : 'Liberado'}</strong>
+                        <span>
+                          {[
+                            query.data.accounts.find((a) => a.accountId === e.accountId)?.name,
+                            new Date(e.createdAt).toLocaleDateString('pt-BR'),
+                          ]
+                            .filter(Boolean)
+                            .join(' · ')}
+                        </span>
+                      </div>
+                      <strong className="goal-event-value">{money(Math.abs(e.delta))}</strong>
                       {!e.reverseOfId && !g.allocations.some((r) => r.reverseOfId === e.id) && (
                         <button className="text-button" onClick={() => void undo(g, e.id)}>
                           Desfazer alocação

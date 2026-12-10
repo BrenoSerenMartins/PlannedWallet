@@ -1,8 +1,10 @@
+import { CheckboxField } from '../../../shared/ui/controls/checkbox-field';
 import { PlanCategoryFields } from './plan-category-fields';
 import { useState, type FormEvent } from 'react';
 import type { MonthlyPlan } from '../../../shared/api/resources';
 import type { components } from '../../../shared/api/generated';
 import { parseMoney } from '../../../shared/formatting/money';
+import { HelpTip } from '../../../shared/ui/tooltip';
 import { Button } from '../../../shared/ui/primitives';
 const inputAmount = (value: number | null) =>
   value === null ? '' : (value / 100).toFixed(2).replace('.', ',');
@@ -111,9 +113,6 @@ export function PlanForm({
   return (
     <form className="dialog-form plan-editor" onSubmit={submit}>
       <div className="dialog-form-body form-stack">
-        <p className="field-help">
-          Deixe em branco para retirar a previsão ou informe R$ 0,00 para planejar zero.
-        </p>
         <PlanCategoryFields
           lines={plan.lines}
           amounts={amounts}
@@ -134,28 +133,27 @@ export function PlanForm({
         {!!plan.cardBills?.length && (
           <fieldset className="plan-fields plan-card-choices">
             <legend>Faturas que vou pagar neste mês</legend>
-            <p className="field-help">
-              As faturas do mês entram por padrão. Desmarcar retira apenas deste planejamento; a
-              dívida continua no cartão. Deixe a previsão em branco para acompanhar o valor da
-              fatura. Se você já previa esse pagamento em uma categoria comum, retire aquela
-              previsão para não somar duas vezes.
-            </p>
+            <div className="inline-actions field-help">
+              Sem valor manual, a previsão acompanha a fatura.
+              <HelpTip
+                label="Como as faturas entram no planejamento?"
+                text="As faturas do mês entram por padrão. Desmarcar retira a fatura deste planejamento e a dívida continua no cartão. Remova previsões duplicadas em outras categorias."
+              />
+            </div>
             {plan.cardBills.map((bill) => {
               const preference = billPreference(bill);
               const included = preference?.included ?? bill.included;
               return (
                 <div className="plan-card-choice" key={`${bill.accountId}:${bill.billMonth}`}>
-                  <label className="finance-checkbox">
-                    <input
-                      type="checkbox"
-                      checked={included}
-                      onChange={(e) => updateBill(bill, { included: e.target.checked })}
-                    />
+                  <CheckboxField
+                    checked={included}
+                    onChange={(checked) => updateBill(bill, { included: checked })}
+                  >
                     <span>
                       {bill.name} · {bill.billMonth}
                       {bill.billMonth < plan.month ? ' · fatura anterior' : ''}
                     </span>
-                  </label>
+                  </CheckboxField>
                   {included && (
                     <label>
                       Previsão · {bill.name} · {bill.billMonth}
@@ -217,7 +215,11 @@ export function PlanForm({
           </p>
         )}
       </div>
-      <div className="form-actions">
+      <div className="form-actions plan-editor-footer">
+        <HelpTip
+          label="Como preencher a previsão"
+          text="Deixe o valor em branco para retirar a previsão. Informe R$ 0,00 para planejar zero."
+        />
         <Button disabled={busy || creating || !navigator.onLine}>
           {busy ? 'Salvando…' : 'Salvar planejamento'}
         </Button>

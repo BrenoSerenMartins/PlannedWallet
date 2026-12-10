@@ -1,0 +1,161 @@
+.recognition-page .recognition-queue,
+.recognition-list {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+
+.recognition-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.recognition-toolbar,
+.recognition-heading,
+.recognition-actions,
+.recognition-history-item {
+  display: flex;
+  align-items: center;
+  gap: var(--compact-gap);
+}
+
+.recognition-toolbar,
+.recognition-history-item {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+
+.recognition-heading h2 {
+  margin: 0;
+  font-size: var(--text-section, 1rem);
+}
+
+.recognition-count {
+  border-radius: var(--radius-pill, 9999px);
+  padding: 2px 8px;
+  background: var(--surface-raised);
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--text-meta, 0.75rem);
+}
+
+.recognition-item {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+
+.recognition-item:has(input:checked) {
+  border-color: var(--focus-ring);
+}
+
+.recognition-item > .checkbox-field {
+  grid-column: 1;
+  grid-row: 1;
+}
+
+.recognition-movement,
+.recognition-suggestion > div,
+.recognition-history-item > div {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+  overflow-wrap: anywhere;
+}
+
+.recognition-movement {
+  grid-column: 2;
+}
+
+.recognition-item strong {
+  line-height: 1.35;
+}
+
+.recognition-meta {
+  font-size: var(--text-meta, 0.75rem);
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.recognition-amount {
+  justify-self: end;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.recognition-suggestion {
+  grid-column: 2 / -1;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--compact-gap);
+  padding: 4px 8px;
+  background: var(--surface-soft);
+  border-radius: var(--radius-sm);
+}
+
+.recognition-suggestion > svg {
+  color: var(--accent);
+}
+
+.recognition-page .recognition-history {
+  margin-top: 20px;
+}
+
+.recognition-history-content {
+  position: relative;
+}
+
+.recognition-history-content > .help-tip {
+  margin-top: 8px;
+}
+
+.recognition-history-item {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.recognition-history-item:last-child {
+  border-bottom: 0;
+}
+
+.recognition-preview .recognition-item {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.recognition-preview :is(.recognition-movement, .recognition-suggestion) {
+  grid-column-start: 1;
+}
+
+@media (min-width: 1024px) {
+  .recognition-queue .recognition-item {
+    grid-template-columns: auto minmax(0, 1fr) minmax(0, 0.75fr) minmax(8ch, auto);
+  }
+
+  .recognition-queue .recognition-suggestion {
+    grid-column: 3;
+    grid-row: 1;
+  }
+
+  .recognition-queue .recognition-amount {
+    grid-column: 4;
+    grid-row: 1;
+  }
+}
+
+@media (max-width: 480px) {
+  .recognition-item {
+    column-gap: 6px;
+    padding-inline: 6px 10px;
+  }
+
+  .recognition-actions {
+    flex-wrap: wrap;
+  }
+}

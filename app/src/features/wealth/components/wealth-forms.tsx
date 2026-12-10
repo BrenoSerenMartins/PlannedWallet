@@ -1,3 +1,4 @@
+import { CheckboxField } from '../../../shared/ui/controls/checkbox-field';
 import { MoneyField } from '../../../shared/ui/controls/money-field';
 import { HelpTip } from '../../../shared/ui/tooltip';
 import { DatePicker } from '../../../shared/ui/controls/date-picker';
@@ -98,14 +99,9 @@ export function HoldingForm({
         </label>
       </div>
       {holding ? (
-        <label className="finance-checkbox">
-          <input
-            type="checkbox"
-            checked={archived}
-            onChange={(e) => setArchived(e.target.checked)}
-          />
+        <CheckboxField checked={archived} onChange={(checked) => setArchived(checked)}>
           Arquivar posição zerada
-        </label>
+        </CheckboxField>
       ) : (
         <>
           <div className="form-grid">
@@ -230,14 +226,9 @@ export function WealthItemForm({
         />
       </label>
       {item && (
-        <label className="finance-checkbox">
-          <input
-            type="checkbox"
-            checked={archived}
-            onChange={(e) => setArchived(e.target.checked)}
-          />
+        <CheckboxField checked={archived} onChange={(checked) => setArchived(checked)}>
           Arquivar e retirar esta posição do patrimônio
-        </label>
+        </CheckboxField>
       )}
       <HelpTip
         label="Como cadastrar uma posição"
@@ -503,14 +494,9 @@ export function InvestmentOperationForm({
           </>
         )}
         {['contribution', 'redemption'].includes(kind) && mode === 'link' && (
-          <label className="finance-checkbox">
-            <input
-              type="checkbox"
-              checked={included}
-              onChange={(e) => setIncluded(e.target.checked)}
-            />
+          <CheckboxField checked={included} onChange={(checked) => setIncluded(checked)}>
             Este movimento já está incluído na posição cadastrada
-          </label>
+          </CheckboxField>
         )}
         {included && (
           <p className="field-help">

@@ -5346,9 +5346,9 @@ for (const width of [390, 1440]) {
     });
     await page.goto('/recognition');
     await page.getByRole('checkbox').check();
-    await page.getByRole('button', { name: 'Revisar 1 escolha(s)', exact: true }).click();
+    await page.getByRole('button', { name: 'Revisar (1)', exact: true }).click();
     const dialog = page.getByRole('dialog', { name: 'Conferir alterações' });
-    await expect(dialog.getByText('Identificação mantida · categoria Alimentação')).toBeVisible();
+    await expect(dialog.getByText('Alimentação', { exact: true })).toBeVisible();
     await dialog.getByRole('button', { name: 'Confirmar lote' }).click();
     await expect(dialog).toBeHidden();
     await expect(page.getByText('Nenhuma sugestão pendente')).toBeVisible();

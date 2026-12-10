@@ -243,12 +243,6 @@
   body .page-content .wealth-filters {
     gap: 12px;
   }
-  body .page-content .wealth-filters .finance-checkbox {
-    flex-direction: row;
-    justify-content: flex-start;
-    gap: 10px;
-    margin: 0;
-  }
   body
     .page-content
     :is(.commitment-row, .counterparty-panel, .category-list-heading, .category-row) {

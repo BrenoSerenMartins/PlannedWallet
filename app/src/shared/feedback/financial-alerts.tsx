@@ -1,3 +1,4 @@
+import { CheckboxField } from '../ui/controls/checkbox-field';
 import { Bell, Check, ChevronDown, ChevronRight, Settings2, X } from 'lucide-react';
 import { Tooltip } from '../ui/tooltip';
 import { ToggleField } from '../ui/controls/toggle-field';
@@ -184,14 +185,13 @@ function AlertPreferences({ initial }: { initial: Preferences }) {
           ['goals', 'Metas com prazo ou cobertura insuficiente'],
         ] as const
       ).map(([key, label]) => (
-        <label className="check-row" key={key}>
-          <input
-            type="checkbox"
-            checked={p[key]}
-            onChange={(e) => setP({ ...p, [key]: e.target.checked })}
-          />
+        <CheckboxField
+          key={key}
+          checked={p[key]}
+          onChange={(checked) => setP({ ...p, [key]: checked })}
+        >
           {label}
-        </label>
+        </CheckboxField>
       ))}
       <label>
         Avisar antes do vencimento (dias)

@@ -803,6 +803,3 @@ body .empty-state-compact .empty-icon {
 body .empty-state-compact h3 {
   font-size: 15px;
 }
-body .finance-checkbox {
-  flex-direction: row;
-}

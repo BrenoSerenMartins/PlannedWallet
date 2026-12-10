@@ -1,3 +1,4 @@
+import { CheckboxField } from '../../../shared/ui/controls/checkbox-field';
 import { Minus, Plus } from 'lucide-react';
 import { IconAction } from '../../../shared/ui/icon-action';
 import { HelpTip } from '../../../shared/ui/tooltip';
@@ -154,14 +155,9 @@ export function CardForm({
           </label>
         </div>
         {card && (
-          <label className="finance-checkbox">
-            <input
-              type="checkbox"
-              checked={archived}
-              onChange={(e) => setArchived(e.target.checked)}
-            />
+          <CheckboxField checked={archived} onChange={(checked) => setArchived(checked)}>
             Arquivar cartão quitado
-          </label>
+          </CheckboxField>
         )}
         <div className="field-assistance">
           <HelpTip

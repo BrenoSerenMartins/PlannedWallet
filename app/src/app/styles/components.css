@@ -197,6 +197,14 @@ button.transaction-row:hover {
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.3px;
 }
+.inline-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--compact-gap);
+  min-width: 0;
+}
+
 .form-stack {
   display: flex;
   flex-direction: column;
@@ -1414,17 +1422,6 @@ button.transaction-row:hover {
 }
 .reprocess-option p {
   margin: 8px 0 12px;
-}
-.reprocess-choice {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 44px;
-}
-.reprocess-choice input {
-  width: 20px;
-  height: 20px;
-  flex-shrink: 0;
 }
 
 .account-card-footer {

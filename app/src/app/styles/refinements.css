@@ -494,16 +494,12 @@ body .page-content {
   }
 }
 
-body .review-select-target {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 48px;
+body label.review-select-target {
+  width: 48px;
   min-height: 48px;
-  cursor: pointer;
 }
-body .review-select-target input[type='checkbox'] {
-  margin: 0;
+body .review-select-target > .checkbox-field-control {
+  height: 48px;
 }
 body .import-bulk {
   margin: 20px 0;

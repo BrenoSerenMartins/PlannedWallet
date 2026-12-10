@@ -1,4 +1,4 @@
-# Shared calendars and selectors
+# Shared form controls
 
 All month/date inputs and selects use shared controls in `app/src/shared/ui/controls`. They replace browser-owned popups, whose platform styling and locale cannot be controlled by CSS. Existing form values and API payloads remain ISO dates and months. The controls add no dependencies; their nonmodal portals use the existing Radix Dialog layer so that they can be opened inside financial dialogs.
 
@@ -7,5 +7,7 @@ Month selection shows full Portuguese names and an editable year, keyboard arrow
 Popup positions are clamped to the visual viewport, including small screens and the onscreen keyboard. They use readable surface colors and selective backdrop blur where supported, with opaque fallback. The app's global screen-reader-only utility keeps labels, announcements and table headers accessible without displaying them in the layout. The existing action disclosure allows nested control popups without closing itself.
 
 Planning owns its spacing with a grid gap, independently of optional notices. Budget sections and their rows sit on the canvas with separators; the financial summary retains a restrained frosted surface. The ledger remains unframed. App entry fades once per browser tab, without blocking data loading; reduced-motion preferences disable this and popup animation.
+
+Use `CheckboxField` for selections and confirmations, and `ToggleField` for switch settings. Both align the control and label horizontally and preserve the native input semantics. Use the shared wrapping `inline-actions` class for adjacent actions. Assisted review uses the same rows in the queue and confirmation, keeps amounts aligned, and exposes suggestion explanations through the shared help control. The planning editor uses the shared money input and labeled icon actions for category changes scoped to the month.
 
 Unit tests cover date parsing, invalid dates, leap years and calendar padding at year boundaries. Browser regressions exercise desktop/mobile month controls and spacing, keyboard selection inside action menus, nested calendars, ISO filters, invalid-date submission and reduced motion. Browser discovery is not an execution pass: the current restricted environment cannot start the local browser server. No database migration is required.

@@ -590,11 +590,6 @@
 :root[data-ui='bento'] body .page-content .settings-page > .view-switcher button {
   white-space: nowrap;
 }
-:root[data-ui='bento'] body .page-content .recognition-page > .inline-actions {
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-bottom: 16px;
-}
 @media (min-width: 1024px) {
   :root[data-ui='bento'] body .premium-app .app-header {
     min-height: 56px;
@@ -751,9 +746,6 @@
 
 .forecast-preview-totals dl::before {
   display: none;
-}
-:root[data-ui='bento'] body .recognition-page > .empty-state {
-  margin-top: 16px;
 }
 :root[data-ui='bento'] body .page-content .category-list-heading {
   display: grid;

@@ -1,3 +1,4 @@
+import { CheckboxField } from '../../../shared/ui/controls/checkbox-field';
 import { useQuery } from '@tanstack/react-query';
 import { request } from '../../../shared/api/client';
 import type { CardsSummary } from '../../../shared/api/resources';
@@ -51,15 +52,13 @@ export function ImportReviewRow({
   return (
     <tr className={item.duplicateLocked ? 'duplicate-row' : !item.selected ? 'excluded' : ''}>
       <td data-label="Incluir">
-        <label className="review-select-target">
-          <input
-            aria-label={`Selecionar movimento ${item.sourceRow}`}
-            type="checkbox"
-            checked={item.selected}
-            disabled={locked || item.action === 'review'}
-            onChange={(e) => void onReview(item, { selected: e.target.checked })}
-          />
-        </label>
+        <CheckboxField
+          className="review-select-target"
+          label={`Selecionar movimento ${item.sourceRow}`}
+          checked={item.selected}
+          disabled={locked || item.action === 'review'}
+          onChange={(checked) => void onReview(item, { selected: checked })}
+        />
       </td>
       <td data-label="Movimento">
         <span className="review-date">{shortDate(item.transactionDate)}</span>

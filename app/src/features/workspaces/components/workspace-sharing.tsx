@@ -4,7 +4,9 @@ import type { Workspace } from '../../../shared/api/resources';
 import { request, jsonBody } from '../../../shared/api/client';
 import { FinanceForm } from '../../../shared/ui/finance-forms';
 import { Select } from '../../../shared/ui/controls/select';
-import { Button, ErrorState, Loading } from '../../../shared/ui/primitives';
+import { Button, EmptyState, ErrorState, Loading } from '../../../shared/ui/primitives';
+import { HelpTip } from '../../../shared/ui/tooltip';
+import './workspace-sharing.css';
 type Member = { actorId: string; role: string; email?: string | null };
 type Invite = {
   id: string;
@@ -46,11 +48,7 @@ export function WorkspaceSharing({ workspace }: { workspace: Workspace }) {
     }
   }
   return (
-    <div className="form-stack">
-      <p>
-        Editor pode alterar as finanças e exportar dados. Leitor pode apenas consultar. Somente você
-        gerencia acessos e restaura backups.
-      </p>
+    <div className="form-stack workspace-sharing">
       <FinanceForm
         label="Criar convite"
         onSubmit={async () => {
@@ -71,13 +69,19 @@ export function WorkspaceSharing({ workspace }: { workspace: Workspace }) {
           E-mail de quem vai participar
           <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
         </label>
-        <label>
-          Permissão
-          <Select value={role} onChange={(e) => setRole(e.target.value)}>
-            <option value="reader">Leitor</option>
-            <option value="editor">Editor</option>
-          </Select>
-        </label>
+        <div className="workspace-permission">
+          <label>
+            Permissão
+            <Select value={role} onChange={(e) => setRole(e.target.value)}>
+              <option value="reader">Leitor</option>
+              <option value="editor">Editor</option>
+            </Select>
+          </label>
+          <HelpTip
+            label="Permissões de acesso"
+            text="Editores podem alterar e exportar dados. Leitores podem consultar. O proprietário gerencia acessos e restaura backups."
+          />
+        </div>
       </FinanceForm>
       {invitation && (
         <div className="form-stack">
@@ -114,7 +118,7 @@ export function WorkspaceSharing({ workspace }: { workspace: Workspace }) {
         <ErrorState error={members.error} />
       ) : (
         members.data.map((m) => (
-          <div className="form-stack" key={m.actorId}>
+          <div className="workspace-sharing-row" key={m.actorId}>
             <span>{m.role === 'owner' ? 'Você · proprietário' : (m.email ?? m.actorId)}</span>
             {m.role !== 'owner' && (
               <div className="inline-actions">
@@ -140,18 +144,23 @@ export function WorkspaceSharing({ workspace }: { workspace: Workspace }) {
         ))
       )}
       <h3>Convites</h3>
+      {invites.isPending && <Loading />}
+      {invites.isError && <ErrorState error={invites.error} retry={() => void invites.refetch()} />}
+      {invites.data?.length === 0 && <EmptyState title="Nenhum convite criado" compact />}
       {invites.data?.map((i) => (
-        <div key={i.id}>
-          <p>
-            {i.email} ·{' '}
-            {i.acceptedAt
-              ? 'Aceito'
-              : i.revokedAt
-                ? 'Revogado'
-                : new Date(i.expiresAt) < new Date()
-                  ? 'Expirado'
-                  : 'Pendente'}
-          </p>
+        <div className="workspace-sharing-row" key={i.id}>
+          <div>
+            <strong>{i.email}</strong>
+            <span className="workspace-sharing-status">
+              {i.acceptedAt
+                ? 'Aceito'
+                : i.revokedAt
+                  ? 'Revogado'
+                  : new Date(i.expiresAt) < new Date()
+                    ? 'Expirado'
+                    : 'Pendente'}
+            </span>
+          </div>
           {!i.acceptedAt && !i.revokedAt && (
             <button
               className="text-button"

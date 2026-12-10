@@ -1,3 +1,4 @@
+import { CheckboxField } from '../../../shared/ui/controls/checkbox-field';
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { request } from '../../../shared/api/client';
@@ -183,14 +184,9 @@ function RecurringForm({ card, rule, onSaved }: { card: Card; rule?: Rule; onSav
         />
       </label>
       {rule && (
-        <label className="check-row">
-          <input
-            type="checkbox"
-            checked={archived}
-            onChange={(e) => setArchived(e.target.checked)}
-          />
+        <CheckboxField checked={archived} onChange={(checked) => setArchived(checked)}>
           Pausar previsões futuras
-        </label>
+        </CheckboxField>
       )}
     </FinanceForm>
   );

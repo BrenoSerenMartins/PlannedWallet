@@ -5,6 +5,9 @@ import { getRequestWorkspace } from '../../../shared/api/workspace-selection';
 import type { Category, CategoryGroup, PlanningLine } from '../../../shared/api/resources';
 import { money, parseMoney } from '../../../shared/formatting/money';
 import { Button } from '../../../shared/ui/primitives';
+import { MoneyField } from '../../../shared/ui/controls/money-field';
+import { Tooltip } from '../../../shared/ui/tooltip';
+import { CircleMinus, Plus, RotateCcw } from 'lucide-react';
 
 type Kind = 'income' | 'expense';
 type Draft = { kind: 'category' | 'group'; type: Kind; groupId: string };
@@ -107,27 +110,31 @@ export function PlanCategoryFields({
   ].filter((line) => line.categoryId && !line.archived);
   const renderLine = (line: PlanningLine) => {
     const id = line.categoryId!;
+    const inactive = disabled.has(id);
+    const action = inactive ? 'Reativar' : 'Desativar neste mês';
+    const Icon = inactive ? RotateCcw : CircleMinus;
     return (
       <div key={id} className="plan-category-row">
         <label>
-          {line.name}
-          <input
+          <span>{line.name}</span>
+          <MoneyField
             aria-label={`Previsto · ${line.name}`}
-            inputMode="decimal"
             maxLength={20}
-            placeholder="Não definido"
-            disabled={disabled.has(id)}
+            disabled={inactive}
             value={amounts[id] ?? ''}
-            onChange={(event) => onAmount(id, event.target.value)}
+            onValueChange={(value) => onAmount(id, value)}
           />
         </label>
-        <Button
-          type="button"
-          className="secondary compact"
-          onClick={() => onToggle([id], !disabled.has(id))}
-        >
-          {disabled.has(id) ? 'Reativar' : 'Desativar neste mês'}
-        </Button>
+        <Tooltip text={action}>
+          <button
+            type="button"
+            className="icon-button plan-category-toggle"
+            aria-label={`${action} · ${line.name}`}
+            onClick={() => onToggle([id], !inactive)}
+          >
+            <Icon size={17} aria-hidden="true" />
+          </button>
+        </Tooltip>
       </div>
     );
   };
@@ -144,23 +151,23 @@ export function PlanCategoryFields({
         return (
           <fieldset className="plan-fields" key={type}>
             <legend>{type === 'income' ? 'Receitas previstas' : 'Despesas previstas'}</legend>
-            <div className="inline-actions">
-              <Button
+            <div className="plan-editor-actions">
+              <button
                 type="button"
-                className="secondary compact"
+                className="text-button"
                 disabled={busy}
                 onClick={() => changeDraft({ kind: 'group', type, groupId: '' })}
               >
-                + Grupo
-              </Button>
-              <Button
+                <Plus size={14} aria-hidden="true" /> Grupo
+              </button>
+              <button
                 type="button"
-                className="secondary compact"
+                className="text-button"
                 disabled={busy}
                 onClick={() => changeDraft({ kind: 'category', type, groupId: '' })}
               >
-                + Categoria
-              </Button>
+                <Plus size={14} aria-hidden="true" /> Categoria
+              </button>
             </div>
             {draft?.type === type && (
               <div
@@ -210,7 +217,7 @@ export function PlanCategoryFields({
                   </>
                 )}
                 {error && <p role="alert">{error}</p>}
-                <div className="inline-actions">
+                <div className="plan-editor-actions">
                   <Button
                     type="button"
                     disabled={busy || !name.trim()}
@@ -249,19 +256,19 @@ export function PlanCategoryFields({
                     </span>
                   </summary>
                   <div className="form-stack">
-                    <div className="inline-actions">
-                      <Button
+                    <div className="plan-editor-actions">
+                      <button
                         type="button"
-                        className="secondary compact"
+                        className="text-button"
                         disabled={busy}
                         onClick={() => changeDraft({ kind: 'category', type, groupId: id })}
                       >
-                        + Categoria
-                      </Button>
+                        <Plus size={14} aria-hidden="true" /> Categoria
+                      </button>
                       {children.length > 0 && (
-                        <Button
+                        <button
                           type="button"
-                          className="secondary compact"
+                          className="text-button"
                           onClick={() =>
                             onToggle(
                               children.map((line) => line.categoryId!),
@@ -269,8 +276,8 @@ export function PlanCategoryFields({
                             )
                           }
                         >
-                          {active.length ? 'Desativar grupo neste mês' : 'Reativar grupo'}
-                        </Button>
+                          {active.length ? 'Desativar grupo' : 'Reativar grupo'}
+                        </button>
                       )}
                     </div>
                     {active.map(renderLine)}

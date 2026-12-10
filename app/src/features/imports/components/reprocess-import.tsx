@@ -1,3 +1,5 @@
+import { CheckboxField } from '../../../shared/ui/controls/checkbox-field';
+import { HelpTip } from '../../../shared/ui/tooltip';
 import { needsPdfPassword } from '../../../shared/api/pdf-password';
 import { useNotifications } from '../../../shared/feedback/notification-provider';
 import { useRef, useState } from 'react';
@@ -91,33 +93,25 @@ export function ReprocessImport({
           }
         }}
         title="Reprocessar importação"
-        description="Atualize a análise antes de confirmar os movimentos."
+        description="Reconfira duplicatas e conciliação com as seleções atuais."
       >
         <div className="form-stack">
-          <p>
-            As duplicatas e a conciliação serão verificadas de novo. Suas seleções serão mantidas, e
-            duplicatas identificadas continuam bloqueadas.
-          </p>
-          <label className="reprocess-choice">
-            <input
-              type="checkbox"
+          <div className="inline-actions">
+            <CheckboxField
               checked={resetClassification}
               disabled={busy}
-              onChange={(event) => setResetClassification(event.target.checked)}
+              onChange={setResetClassification}
+            >
+              Refazer também os tipos financeiros
+            </CheckboxField>
+            <HelpTip
+              label="Como os tipos são recalculados?"
+              text="Ative para aplicar as regras atuais e manter as categorias compatíveis. Cofrinhos reconhecidos continuam como transferências. Desative para manter os tipos já definidos."
             />
-            <span>Refazer também os tipos financeiros</span>
-          </label>
-          <p className="field-help">
-            Desmarcado: preserva os tipos já definidos. Marcado: usa as regras atuais em todos os
-            movimentos e mantém as categorias compatíveis. Cofrinhos reconhecidos continuam como
-            transferências.
-          </p>
+          </div>
           <div className="reprocess-option">
             <strong>Usar os dados já salvos</strong>
-            <p className="field-help">
-              Reanalisa os movimentos extraídos e renova a revisão. Não precisa enviar o arquivo
-              novamente.
-            </p>
+            <p className="field-help">Revise de novo os movimentos já extraídos.</p>
             <Button disabled={busy || !navigator.onLine} onClick={() => void reprocess()}>
               <RefreshCw size={16} />
               {busy ? 'Reprocessando…' : 'Reprocessar dados salvos'}
@@ -125,10 +119,7 @@ export function ReprocessImport({
           </div>
           <div className="reprocess-option">
             <strong>Reler o arquivo original</strong>
-            <p className="field-help">
-              Para atualizar a leitura do PDF, CSV ou XLSX. Selecione o mesmo arquivo desta
-              importação; o original não fica armazenado no app.
-            </p>
+            <p className="field-help">Selecione o mesmo arquivo para atualizar a leitura.</p>
             {protectedFile && (
               <>
                 <label>

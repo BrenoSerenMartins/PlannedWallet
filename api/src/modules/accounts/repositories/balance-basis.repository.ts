@@ -144,15 +144,24 @@ export class BalanceBasisRepository {
       Number((totals.get(accountId) ?? 0n) + (await sumTransactionAmounts(this.db, rows))),
     );
   }
-  async snapshot(accountId: string, date: string) {
+  async unobservedOn(accountId: string, date: string) {
+    const rows = await this.db.query<StoredTransactionAmount>(
+      `SELECT id,amount_minor,amount_ciphertext FROM wallet.transactions
+       WHERE user_id=$1 AND account_id=$2 AND reversed_at IS NULL
+         AND transaction_date=$3 AND NOT balance_basis_included`,
+      [this.db.userId, accountId, date],
+    );
+    return exactAmount(Number(await sumTransactionAmounts(this.db, rows)));
+  }
+  async snapshot(accountId: string, date: string, historical = false) {
     const [future] = await this.db.query(
       'SELECT count(*)::int AS count FROM wallet.transactions WHERE user_id=$1 AND account_id=$2 AND reversed_at IS NULL AND transaction_date>$3',
       [this.db.userId, accountId, date],
     );
-    if (future.count) return false;
+    if (!historical && future.count) return false;
     await this.db.query(
-      'UPDATE wallet.transactions SET balance_basis_included=true WHERE user_id=$1 AND account_id=$2',
-      [this.db.userId, accountId],
+      'UPDATE wallet.transactions SET balance_basis_included=transaction_date<=$3 WHERE user_id=$1 AND account_id=$2',
+      [this.db.userId, accountId, date],
     );
     return true;
   }

@@ -3,6 +3,7 @@ import { BalanceBasisDto } from './balance-basis-dto.js';
 import { CounterpartyCandidateDto } from './counterparty-candidate-dto.js';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 export class AccountResourceDto {
+  @ApiPropertyOptional({ type: String, nullable: true }) parentAccountId?: string | null;
   @ApiPropertyOptional({ type: String, nullable: true }) defaultIncomeCategoryId?: string | null;
   @ApiPropertyOptional({ type: String, nullable: true }) defaultExpenseCategoryId?: string | null;
   @ApiPropertyOptional({ enum: ['received', 'following'] }) benefitCreditMonth?:
@@ -107,6 +108,8 @@ export class ReconciliationCandidateResourceDto {
   @ApiProperty({ type: String }) description!: string;
 }
 export class ImportItemResourceDto {
+  @ApiPropertyOptional({ type: String, nullable: true }) pocketId?: string | null;
+  @ApiPropertyOptional({ type: Boolean }) pocketMovement?: boolean;
   @ApiPropertyOptional({ type: String, nullable: true }) cardId?: string | null;
   @ApiPropertyOptional({ type: String, nullable: true }) cardBillMonth?: string | null;
   @ApiPropertyOptional({ type: String, nullable: true }) counterpartyName?: string | null;
@@ -152,6 +155,7 @@ export class PreviousImportResourceDto {
   @ApiProperty({ type: String }) lastDate!: string;
 }
 export class ImportBatchResourceDto {
+  @ApiPropertyOptional({ type: [AccountResourceDto] }) pockets?: AccountResourceDto[];
   @ApiPropertyOptional({ type: () => BalanceBasisDto }) balanceBasis?: BalanceBasisDto;
   @ApiPropertyOptional({ type: Boolean }) willInitializeOpening?: boolean;
   @ApiProperty({ type: String }) institution!: string;

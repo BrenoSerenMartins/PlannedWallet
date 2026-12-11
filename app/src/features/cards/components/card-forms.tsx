@@ -19,6 +19,7 @@ import {
 import { MonthPicker } from '../../../shared/ui/controls/month-picker';
 import { DatePicker } from '../../../shared/ui/controls/date-picker';
 import { useState } from 'react';
+import { accountOptionIcons } from '../../../shared/branding/account-icons';
 import type { CreditCard, CardPurchase } from '../../../shared/api/resources';
 import {
   FinanceForm,
@@ -52,6 +53,14 @@ export function CardForm({
   const [closing, setClosing] = useState(String(card?.closingDay ?? 10));
   const [due, setDue] = useState(String(card?.dueDay ?? 20));
   const [limit, setLimit] = useState(card ? moneyInput(card.limit) : '');
+  const [paymentAccountId, setPaymentAccountId] = useState(card?.paymentAccountId ?? '');
+  const paymentAccounts = (choices.accounts.data ?? []).filter(
+    (account) =>
+      (!account.archived &&
+        ['checking', 'savings', 'cash', 'reserve'].includes(account.type) &&
+        !account.parentAccountId) ||
+      account.id === card?.paymentAccountId,
+  );
   const [archived, setArchived] = useState(card?.archived ?? false);
   return (
     <FinanceChoices accounts={choices.accounts}>
@@ -63,7 +72,7 @@ export function CardForm({
             {
               name,
               artwork: artwork || null,
-              paymentAccountId: null,
+              paymentAccountId: paymentAccountId || null,
               closingDay: Number(closing),
               dueDay: Number(due),
               limit: limit.trim() ? parseMoney(limit) : 0,
@@ -154,6 +163,21 @@ export function CardForm({
             />
           </label>
         </div>
+        <label>
+          Conta pagadora
+          <Select
+            value={paymentAccountId}
+            optionIcons={accountOptionIcons(paymentAccounts)}
+            onChange={(event) => setPaymentAccountId(event.target.value)}
+          >
+            <option value="">Escolher no pagamento</option>
+            {paymentAccounts.map((account) => (
+              <option key={account.id} value={account.id}>
+                {account.name}
+              </option>
+            ))}
+          </Select>
+        </label>
         {card && (
           <CheckboxField checked={archived} onChange={(checked) => setArchived(checked)}>
             Arquivar cartão quitado

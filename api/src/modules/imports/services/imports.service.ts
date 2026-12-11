@@ -42,6 +42,7 @@ import {
 import type { ParsedStatement } from '../contracts/statement.js';
 import { invoiceFilenameDate } from '../../../core/financial-files/invoice-filename-date.js';
 import { readCardInvoice } from '../../../core/financial-files/card-invoice-reader.js';
+import { matchPocket, pocketMovement } from './pocket-matching.js';
 import type { ReviewItemDto } from '../dto/import.dto.js';
 @Injectable()
 export class ImportsService {
@@ -172,6 +173,10 @@ export class ImportsService {
   }
   async sourceAccount(accountId: string) {
     const account = await this.accounts.find(accountId);
+    if (account.parentAccountId)
+      throw new UnprocessableEntityException(
+        'Importe o extrato pela conta bancária vinculada ao cofrinho.',
+      );
     if (!['mercado_pago', 'alelo', 'banco_do_brasil', 'c6'].includes(account.institution))
       throw new UnprocessableEntityException('Esta instituição ainda não possui importador.');
     return account;
@@ -190,11 +195,17 @@ export class ImportsService {
     if (new Date(batch.expires_at).getTime() <= Date.now())
       throw new GoneException('A revisão expirou. Envie o arquivo novamente.');
   }
+  private async pockets(accountId: string) {
+    return (await this.accounts.list()).filter(
+      (a) => a.parentAccountId === accountId && !a.archived,
+    );
+  }
   private async reviewItems(
     id: string,
     accountId: string,
     automaticClassification = false,
     reportType: 'account_statement' | 'settlement' | 'benefit_statement' = 'account_statement',
+    availablePockets?: Awaited<ReturnType<ImportsService['pockets']>>,
   ) {
     const items = await this.repository.items(id);
     const normalized = items.map((item) => ({
@@ -218,7 +229,22 @@ export class ImportsService {
       reportType,
       planned.map((item) => ({ ...item, sourceStoreId: item.metadata?.storeId })),
     );
+    const pockets =
+      reportType === 'account_statement' &&
+      planned.some((item) => item.transactionType === 'transfer')
+        ? (availablePockets ?? (await this.pockets(accountId)))
+        : [];
     return planned.map((item, index) => {
+      const movement =
+        reportType === 'account_statement'
+          ? pocketMovement(account.institution, item.transactionType, item.description)
+          : undefined;
+      const eligible = movement && item.action === 'create' && !item.refundOfId && !item.cardId;
+      const pocketId = eligible
+        ? item.pocketId === undefined
+          ? matchPocket(pockets, movement)
+          : item.pocketId
+        : undefined;
       const recognized: { categoryId?: string | null } =
         item.refundOfId || item.cardId
           ? {}
@@ -254,6 +280,8 @@ export class ImportsService {
         classificationRuleId: null,
         ...item,
         ...recognized,
+        pocketId,
+        pocketMovement: !!eligible && (movement.recognized || pockets.length > 0),
         ...(fallback
           ? {
               categoryId: fallback,
@@ -268,11 +296,13 @@ export class ImportsService {
 
   async preview(id: string) {
     const b = await this.get(id);
+    const pockets = b.report_type === 'account_statement' ? await this.pockets(b.account_id) : [];
     const items = await this.reviewItems(
       id,
       b.account_id,
       b.report_type === 'account_statement' && b.status === 'draft',
       b.report_type,
+      pockets,
     );
     if (b.status === 'confirmed') for (const item of items) item.duplicateLocked = false;
     const account = await this.accounts.find(b.account_id);
@@ -292,6 +322,7 @@ export class ImportsService {
       ? await this.repository.previousImports(account.id, statementStartDate, id)
       : [];
     return {
+      pockets,
       balanceBasis: account.balanceBasis,
       willInitializeOpening:
         b.status === 'draft' &&
@@ -333,6 +364,10 @@ export class ImportsService {
   }
   async upload(accountId: string, buffer: Buffer, fileName: string, statement: ParsedStatement) {
     const account = await this.accounts.find(accountId, true);
+    if (account.parentAccountId)
+      throw new UnprocessableEntityException(
+        'Importe o extrato pela conta bancária vinculada ao cofrinho.',
+      );
     if (
       (statement.reportType === 'benefit_statement') !== (account.institution === 'alelo') ||
       !['alelo', 'mercado_pago', 'banco_do_brasil', 'c6'].includes(account.institution) ||
@@ -395,6 +430,18 @@ export class ImportsService {
       throw new UnprocessableEntityException(
         'Edite a relação no lançamento existente depois de conciliar.',
       );
+    if (
+      input.pocketId &&
+      (input.transactionType !== 'transfer' ||
+        input.cardId ||
+        input.refundOfId ||
+        item.action !== 'create' ||
+        !(await this.pockets(batch.account_id)).some((pocket) => pocket.id === input.pocketId))
+    )
+      throw new UnprocessableEntityException(
+        'Escolha um cofrinho desta conta para uma transferência nova.',
+      );
+    if (input.transactionType !== 'transfer') input.pocketId = null;
     if (input.cardId) {
       if (
         !this.cardPayments ||
@@ -492,6 +539,18 @@ export class ImportsService {
           throw new ConflictException('Resolva as pendências de conciliação antes de confirmar.');
         if (!selected.length && !skippedDuplicates)
           throw new UnprocessableEntityException('Selecione ao menos um movimento.');
+        if (
+          creating.some(
+            (item) =>
+              item.pocketId === undefined &&
+              item.pocketMovement &&
+              pocketMovement(accountBefore.institution, item.transactionType, item.description)
+                ?.recognized,
+          )
+        )
+          throw new UnprocessableEntityException(
+            'Escolha o cofrinho ou mantenha a movimentação neutra na revisão.',
+          );
         if (creating.some((i) => i.transactionType === 'unclassified'))
           throw new UnprocessableEntityException(
             'Classifique os movimentos novos antes de confirmar.',
@@ -533,30 +592,41 @@ export class ImportsService {
             );
             continue;
           }
-          const created = await this.ledger.create(
-            {
-              accountId: batch.account_id,
-              deferBalanceRefresh: true,
-              sourceKind: batch.report_type,
-              sourceStoreId: item.metadata?.storeId,
-              counterpartyName: item.counterpartyName ?? undefined,
-              rememberCategory: item.cardId ? false : item.rememberCategory,
-              rememberCounterparty: item.rememberCounterparty,
-              counterpartyId: item.counterpartyId ?? undefined,
-              classificationRuleId: item.classificationRuleId,
-              categoryChoiceExplicit: item.categoryChoiceExplicit,
-              categoryId: item.cardId ? null : item.categoryId,
-              refundOfId: item.refundOfId,
-              transactionDate: item.transactionDate,
-              description: item.description,
-              amount: item.amount,
-              transactionType: item.transactionType,
-              sourceOperationId: item.sourceOperationId,
-              importBatchId: id,
-              sourceRow: item.sourceRow,
-            },
-            true,
-          );
+          const input = {
+            accountId: batch.account_id,
+            deferBalanceRefresh: true,
+            sourceKind: batch.report_type as
+              'account_statement' | 'settlement' | 'benefit_statement',
+            sourceStoreId: item.metadata?.storeId,
+            counterpartyName: item.counterpartyName ?? undefined,
+            rememberCategory: item.cardId ? false : item.rememberCategory,
+            rememberCounterparty: item.rememberCounterparty,
+            counterpartyId: item.counterpartyId ?? undefined,
+            classificationRuleId: item.classificationRuleId,
+            categoryChoiceExplicit: item.categoryChoiceExplicit,
+            categoryId: item.cardId ? null : item.categoryId,
+            refundOfId: item.refundOfId,
+            transactionDate: item.transactionDate,
+            description: item.description,
+            amount: item.amount,
+            transactionType: item.transactionType,
+            sourceOperationId: item.sourceOperationId,
+            importBatchId: id,
+            sourceRow: item.sourceRow,
+          };
+          let created: { id: string };
+          if (item.pocketId) {
+            if (!this.ledger.createImportedPocketTransfer)
+              throw new ConflictException('O vínculo de cofrinho está indisponível.');
+            created = await this.ledger.createImportedPocketTransfer(input, item.pocketId);
+            const movement = pocketMovement(
+              accountBefore.institution,
+              item.transactionType,
+              item.description,
+            );
+            if (movement?.alias)
+              await this.accounts.rememberPocketAlias?.(item.pocketId, movement.alias);
+          } else created = await this.ledger.create(input, true);
           if (item.sourceEvidence)
             await this.ledger.recordEvidence(created.id, batch.account_id, item.sourceEvidence);
           if (item.cardId && item.cardBillMonth) {
@@ -580,6 +650,18 @@ export class ImportsService {
             ? accountBefore.balanceBasis?.referenceDate
             : undefined,
         );
+        const affectedPockets = new Map<string, Set<string>>();
+        for (const item of creating)
+          if (item.pocketId) {
+            const dates = affectedPockets.get(item.pocketId) ?? new Set<string>();
+            dates.add(item.transactionDate);
+            affectedPockets.set(item.pocketId, dates);
+          }
+        for (const [pocketId, dates] of affectedPockets) {
+          const pocket = await this.accounts.find(pocketId);
+          const date = pocket.balanceBasis?.referenceDate;
+          await this.balanceBasis.refresh(pocketId, date && dates.has(date) ? date : undefined);
+        }
         await this.repository.mark(id, 'confirmed');
         const balanceBasisResult = await this.balanceBasis.considerStatement(batch.account_id, id);
         return {

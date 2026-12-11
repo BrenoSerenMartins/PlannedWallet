@@ -23,6 +23,11 @@ const DashboardPage = lazy(() =>
 const AccountsPage = lazy(() =>
   import('../features/accounts/accounts-page').then((module) => ({ default: module.AccountsPage })),
 );
+const AccountDetailPage = lazy(() =>
+  import('../features/accounts/account-detail-page').then((m) => ({
+    default: m.AccountDetailPage,
+  })),
+);
 const TransactionsPage = lazy(() =>
   import('../features/transactions/transactions-page').then((module) => ({
     default: module.TransactionsPage,
@@ -52,9 +57,6 @@ const CardsPage = lazy(() =>
 );
 const RecognitionPage = lazy(() =>
   import('../features/recognition/recognition-page').then((m) => ({ default: m.RecognitionPage })),
-);
-const GoalsPage = lazy(() =>
-  import('../features/goals/goals-page').then((m) => ({ default: m.GoalsPage })),
 );
 const WealthPage = lazy(() =>
   import('../features/wealth/wealth-page').then((m) => ({ default: m.WealthPage })),
@@ -191,12 +193,12 @@ function financeRoutes() {
       <Route index element={<DashboardPage />} />
       <Route path="analytics" element={<AnalyticsPage />} />
       <Route path="accounts" element={<AccountsPage />} />
-      <Route path="accounts/:accountId" element={<TransactionsPage />} />
+      <Route path="accounts/:accountId" element={<AccountDetailPage />} />
       <Route path="transactions" element={<TransactionsPage />} />
       <Route path="planning" element={<PlanningPage />} />
       <Route path="cards" element={<CardsPage />} />
       <Route path="wealth" element={<WealthPage />} />
-      <Route path="goals" element={<GoalsPage />} />
+      <Route path="goals" element={<Navigate to="/accounts" replace />} />
       <Route path="recognition" element={<RecognitionPage />} />
       <Route path="imports" element={<ImportsPage key="upload" />} />
       <Route path="imports/:importId" element={<ImportsPage key="review" />} />

@@ -297,6 +297,7 @@ export function ImportReview({
                 key={item.id}
                 item={item}
                 disabled={busy || status !== 'draft' || !canIntegrate}
+                pockets={batch.pockets}
                 categories={categories.data ?? []}
                 onReview={review}
               />

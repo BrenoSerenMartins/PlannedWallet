@@ -336,7 +336,6 @@ it('reopens invalid linked entries for review and round-trips commitment snapsho
   await expect(run(() => backup.preview(bad))).rejects.toThrow('compromissos');
   const old = structuredClone(data);
   old.version = 7;
-  delete old.goals;
   delete old.commitments;
   delete old.cards;
   delete old.wealth;

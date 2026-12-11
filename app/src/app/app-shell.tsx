@@ -35,7 +35,6 @@ import {
   WifiOff,
   Eye,
   EyeOff,
-  Target,
   ScanSearch,
 } from 'lucide-react';
 import { useAuth } from '../features/auth/auth-provider';
@@ -55,7 +54,6 @@ const navigation = [
     Icon: ChartNoAxesCombined,
   },
   { to: '/recognition', label: 'Revisão assistida', mobile: 'Revisão', Icon: ScanSearch },
-  { to: '/goals', label: 'Metas e reservas', mobile: 'Metas', Icon: Target },
   { to: '/imports', label: 'Importações', mobile: 'Importações', Icon: Upload },
   { to: '/categories', label: 'Grupos e categorias', mobile: 'Categorias', Icon: FolderTree },
   {
@@ -285,14 +283,7 @@ function ShellContent() {
             { title: 'Principal', paths: [...primaryPaths, '/accounts'] },
             {
               title: 'Patrimônio e organização',
-              paths: [
-                '/wealth',
-                '/analytics',
-                '/goals',
-                '/categories',
-                '/counterparties',
-                '/recognition',
-              ],
+              paths: ['/wealth', '/analytics', '/categories', '/counterparties', '/recognition'],
             },
             { title: 'Sistema', paths: ['/settings', '/workspaces'] },
           ]
@@ -458,7 +449,7 @@ function ShellContent() {
             },
             {
               title: 'Organização',
-              paths: ['/goals', '/recognition', '/categories', '/counterparties', '/analytics'],
+              paths: ['/recognition', '/categories', '/counterparties', '/analytics'],
             },
             { title: 'Sistema', paths: ['/settings'] },
           ].map((group) => (

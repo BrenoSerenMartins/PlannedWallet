@@ -502,7 +502,7 @@ body .accounts-page .account-record-main {
   gap: 12px;
   flex-wrap: nowrap;
 }
-body .accounts-page .account-record .bank-icon {
+body .accounts-page .account-record .account-mark {
   width: 48px;
   height: 48px;
   border-radius: 16px;
@@ -549,7 +549,7 @@ body .account-record .action-menu-panel {
     gap: 8px;
     padding: 12px 0 4px;
   }
-  body .accounts-page .account-record .bank-icon {
+  body .accounts-page .account-record .account-mark {
     width: 36px;
     height: 36px;
     border-radius: 12px;

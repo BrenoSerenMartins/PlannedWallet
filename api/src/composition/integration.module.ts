@@ -1,5 +1,4 @@
 import { ImportInvoices } from '../core/integration/import-invoices.js';
-import { GoalsModule, GoalsService } from '../modules/goals/index.js';
 import { CardsModule, CardsService, CardInvoiceImportsService } from '../modules/cards/index.js';
 import { WealthModule, WealthService } from '../modules/wealth/index.js';
 import { CounterpartiesModule, CounterpartiesService } from '../modules/counterparties/index.js';
@@ -9,8 +8,6 @@ import {
   MANAGED_LEDGER,
   PLANNING_READS,
   COMMITMENT_READS,
-  GOALS_READS,
-  GOALS_BACKUP,
   CARD_FORECAST,
   CARD_IMPORT_PAYMENTS,
   CARDS_BACKUP,
@@ -37,8 +34,6 @@ const bindings = [
   { provide: ImportInvoices, useExisting: CardInvoiceImportsService },
   { provide: PLANNING_READS, useExisting: PlanningService },
   { provide: COMMITMENT_READS, useExisting: CommitmentsService },
-  { provide: GOALS_READS, useExisting: GoalsService },
-  { provide: GOALS_BACKUP, useExisting: GoalsService },
   { provide: MANAGED_ACCOUNTS, useExisting: AccountsService },
   { provide: MANAGED_LEDGER, useExisting: LedgerService },
   { provide: CARD_FORECAST, useExisting: CardsService },
@@ -62,7 +57,6 @@ const bindings = [
 @Global()
 @Module({
   imports: [
-    GoalsModule,
     CardsModule,
     WealthModule,
     CounterpartiesModule,

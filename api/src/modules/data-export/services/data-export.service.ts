@@ -1,8 +1,6 @@
 import { GoneException, Inject, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { createHash } from 'node:crypto';
 import {
-  GOALS_BACKUP,
-  type GoalsBackup,
   CARDS_BACKUP,
   WEALTH_BACKUP,
   type ManagedBackup,
@@ -43,7 +41,6 @@ export class DataExportService {
     @Optional() @Inject(COMMITMENTS_BACKUP) private readonly commitments?: CommitmentsBackup,
     @Optional() @Inject(CARDS_BACKUP) private readonly cards?: CardsBackup<CardsSnapshot>,
     @Optional() @Inject(WEALTH_BACKUP) private readonly wealth?: ManagedBackup<WealthSnapshot>,
-    @Optional() @Inject(GOALS_BACKUP) private readonly goals?: GoalsBackup,
   ) {}
   async backup(): Promise<BackupPayload> {
     const cards = (await this.cards?.exportManaged()) ?? {
@@ -57,7 +54,6 @@ export class DataExportService {
     return {
       format: 'plannedwallet',
       version: 13,
-      goals: (await this.goals?.exportManaged()) ?? { goals: [] },
       cards,
       wealth: (await this.wealth?.exportManaged()) ?? {
         holdings: [],
@@ -154,7 +150,16 @@ export class DataExportService {
     return this.receipts.execute('restore', fingerprint, { fingerprint }, async () => {
       const accounts = new Map<string, string>();
       const categories = new Map<string, string>();
-      for (const a of payload.accounts) accounts.set(a.id, await this.accounts.restoreRecord(a));
+      for (const a of payload.accounts.filter((entry) => !entry.parentAccountId))
+        accounts.set(a.id, await this.accounts.restoreRecord(a));
+      for (const a of payload.accounts.filter((entry) => entry.parentAccountId))
+        accounts.set(
+          a.id,
+          await this.accounts.restoreRecord({
+            ...a,
+            parentAccountId: accounts.get(a.parentAccountId!)!,
+          }),
+        );
       const groups = new Map<string, string>();
       for (const group of payload.categoryGroups ?? [])
         groups.set(group.id, await this.categories.restoreGroupRecord(group));
@@ -219,9 +224,6 @@ export class DataExportService {
         );
       if (payload.wealth)
         await this.wealth?.restoreManaged(payload.wealth, accounts, categories, transactionIds);
-      if (payload.goals?.goals.length && !this.goals)
-        throw new Error('Goal restore is unavailable.');
-      if (payload.goals) await this.goals?.restoreManaged(payload.goals, accounts);
       await this.repository.confirm(id);
       return {
         id,

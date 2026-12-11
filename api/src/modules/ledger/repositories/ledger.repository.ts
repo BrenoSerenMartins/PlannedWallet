@@ -782,12 +782,12 @@ export class LedgerRepository {
       );
     });
   }
-  async createTransferGroup() {
+  async createTransferGroup(pocketImport = false) {
     const id = randomUUID();
-    await this.db.query('INSERT INTO wallet.transfer_groups(id,user_id) VALUES($1,$2)', [
-      id,
-      this.db.userId,
-    ]);
+    await this.db.query(
+      'INSERT INTO wallet.transfer_groups(id,user_id,pocket_import) VALUES($1,$2,$3)',
+      [id, this.db.userId, pocketImport],
+    );
     return id;
   }
   async hasFutureEntries(accountId: string, date: string) {
@@ -1104,7 +1104,9 @@ export class LedgerRepository {
   }
   async batchEntries(id: string) {
     return this.db.query(
-      'SELECT id,account_id,version,transfer_group_id FROM wallet.transactions WHERE user_id=$1 AND import_batch_id=$2 AND reversed_at IS NULL',
+      `SELECT t.id,t.account_id,t.version,t.transfer_group_id,g.pocket_import
+       FROM wallet.transactions t LEFT JOIN wallet.transfer_groups g ON g.id=t.transfer_group_id
+       WHERE t.user_id=$1 AND t.import_batch_id=$2 AND t.reversed_at IS NULL`,
       [this.db.userId, id],
     );
   }

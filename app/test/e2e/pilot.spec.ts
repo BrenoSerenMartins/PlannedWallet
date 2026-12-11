@@ -142,7 +142,6 @@ async function signedIn(page: Page, rememberSpace = true) {
         },
         items: [],
       };
-    else if (path === '/v1/goals') data = { goals: [], accounts: [], allocated: 0 };
     else if (path === '/v1/accounts') data = [account];
     else if (path.startsWith('/v1/planning/')) data = monthlyPlan(path.split('/').pop()!, 0);
     else if (path === '/v1/commitments')
@@ -3225,14 +3224,12 @@ for (const width of [320, 390, 768, 1440])
     await expect(page.getByRole('heading', { name: 'Contas e recebimentos' })).toBeVisible();
     await expect(page.locator('.forecast-result')).toContainText('R$ 10,00');
     const filters = page.locator('.commitment-filters');
-    const [status, accountFilter] = await filters
-      .getByRole('combobox')
-      .evaluateAll((controls) =>
-        controls.map((control) => ({
-          top: control.getBoundingClientRect().top,
-          height: control.getBoundingClientRect().height,
-        })),
-      );
+    const [status, accountFilter] = await filters.getByRole('combobox').evaluateAll((controls) =>
+      controls.map((control) => ({
+        top: control.getBoundingClientRect().top,
+        height: control.getBoundingClientRect().height,
+      })),
+    );
     expect(status.top).toBeCloseTo(accountFilter.top);
     expect(status.height).toBeCloseTo(accountFilter.height);
     if (width <= 767) {
@@ -5521,59 +5518,50 @@ for (const width of [390, 1440])
   });
 
 for (const width of [390, 1440]) {
-  test(`goals allocate existing money and keep navigation usable at ${width}px`, async ({
-    page,
-  }) => {
+  test(`bank account groups pockets and linked cards at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await signedIn(page);
-    const goal = {
+    const pocket = {
+      ...account,
       id: '77777777-7777-4777-8777-777777777777',
-      name: 'Reserva de emergência',
-      target: 100000,
-      deadline: null,
-      priority: 1,
-      status: 'active',
-      version: 1,
-      allocated: 0,
-      remaining: 100000,
-      progress: 0,
-      monthlyPace: null,
-      underfunded: false,
-      allocations: [],
+      parentAccountId: account.id,
+      name: 'Emergências',
+      type: 'reserve',
+      balance: 0,
     };
-    await page.route('**/v1/goals', (r) =>
-      r.fulfill({
-        json: {
-          goals: [goal],
-          allocated: 0,
-          accounts: [
-            {
-              accountId: account.id,
-              name: account.name,
-              balance: 100000,
-              allocated: 0,
-              free: 100000,
-              deficit: 0,
-            },
-          ],
-        },
-      }),
+    let created = false;
+    await page.route('**/v1/accounts', (route) =>
+      route.fulfill({ json: created ? [account, pocket] : [account] }),
     );
-    await page.route('**/v1/goals/*/allocations', async (r) => {
-      const body = r.request().postDataJSON();
-      expect(body).toMatchObject({ accountId: account.id, amount: 25000, action: 'allocate' });
-      await r.fulfill({ json: { ...goal, allocated: 25000, version: 2 } });
+    await page.route('**/v1/accounts/*/pockets', (route) => {
+      expect(route.request().postDataJSON()).toEqual({ name: pocket.name });
+      created = true;
+      return route.fulfill({ json: pocket });
     });
-    await page.goto('/goals');
-    await expect(
-      page.getByRole('heading', { name: 'Metas e reservas', exact: true }),
-    ).toBeVisible();
-    await page.getByRole('button', { name: 'Reservar ou liberar dinheiro', exact: true }).click();
-    const dialog = page.getByRole('dialog', { name: 'Reservar ou liberar dinheiro' });
-    await chooseSelect(dialog.getByLabel('Conta', { exact: true }), account.id);
-    await dialog.getByLabel('Valor (R$)', { exact: true }).fill('250,00');
-    await dialog.getByRole('button', { name: 'Confirmar alocação' }).click();
-    await expect(dialog).toBeHidden();
+    await page.route('**/v1/accounts/*/pocket-balance', (route) => {
+      const { amount, date } = route.request().postDataJSON();
+      expect(amount).toBe(25000);
+      expect(date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+      pocket.balance = amount;
+      return route.fulfill({ json: pocket });
+    });
+    const cards = cardsFixture();
+    await page.route('**/v1/cards', (route) => route.fulfill({ json: cards }));
+    await page.goto('/accounts');
+    await page.getByRole('link', { name: account.name, exact: true }).click();
+    await expect(page.getByRole('heading', { name: account.name })).toBeVisible();
+    await expect(page.getByRole('searchbox', { name: 'Buscar movimentos' })).toBeVisible();
+    await page.getByRole('button', { name: 'Cofrinhos', exact: true }).click();
+    await page.getByRole('button', { name: 'Novo cofrinho', exact: true }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByLabel('Nome do cofrinho').fill(pocket.name);
+    await dialog.getByRole('button', { name: 'Criar cofrinho' }).click();
+    await page.getByRole('button', { name: 'Ajustar saldo' }).click();
+    await dialog.getByLabel('Saldo no banco (R$)').fill('250,00');
+    await dialog.getByRole('button', { name: 'Salvar saldo' }).click();
+    await expect(page.locator('.account-pocket-row').getByText('R$ 250,00')).toBeVisible();
+    await page.getByRole('button', { name: 'Cartões vinculados' }).click();
+    await expect(page.getByRole('link', { name: /Cartão pessoal/ })).toBeVisible();
     await expectNoHorizontalOverflow(page);
   });
   test(`assisted review previews choices before applying a batch at ${width}px`, async ({

@@ -9,7 +9,7 @@ The pilot implements the routes below, published in `api/openapi.json`. Generate
 | `/auth/callback`, `/forgot-password`, `/reset-password` | Verification and account recovery |
 | `/workspaces` | Workspace directory, creation and seven-day trash |
 | `/` | Home/dashboard |
-| `/accounts`, `/accounts/:accountId` | Owned accounts and history |
+| `/accounts`, `/accounts/:accountId` | Account directory, scoped transactions, linked pockets and linked cards |
 | `/planning`, `/planning?view=commitments` | Monthly budgets, actual comparison, saved prior-month copy, commitments and forecast |
 | `/transactions` | Filtered history and transaction detail |
 | `/imports`, `/imports/:importId` | Automatic mixed-bank/month batch queue, individual upload, review, confirmation and history |
@@ -111,3 +111,6 @@ MP reference refinement (2026-10-31): account/import basis resources add optiona
 
 ## Automatic invoice routing and source replacement
 `GET /v1/cards/invoice-destinations?institution=...` returns scoped active card hints from issuer names and confirmed encrypted source metadata. `POST /v1/imports/detect` additionally returns source months/period, invoice due-month provenance and totals for the batch queue. `POST /v1/cards/invoices/:importId/confirm` optionally accepts `X-Replaces-Invoice` to authorize replacement of the exact confirmed source shown in the preview; stale source/version intents are rejected. Existing per-file confirmation and ownership checks remain authoritative.
+
+
+A linked pocket is a reserve account attached to a checking or savings account. Its movements share the ledger and reserve totals. The account detail exposes child pockets, their history and a dated balance reference, as well as the cards that use the account as their payment account. Metas was retired. Old backup files can still restore other finance data.

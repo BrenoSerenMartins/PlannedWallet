@@ -3,11 +3,9 @@ import { randomUUID } from 'node:crypto';
 import { DatabaseService } from '../../../core/database/index.js';
 import {
   CARD_FORECAST,
-  GOALS_READS,
   PLANNING_READS,
   COMMITMENT_READS,
   type CardForecast,
-  type GoalsReads,
   type PlanningReads,
   type CommitmentReads,
 } from '../../../core/integration/index.js';
@@ -19,27 +17,25 @@ const defaults: AlertPreferencesDto = {
   bills: true,
   budgets: true,
   negativeBalance: true,
-  goals: true,
 };
 @Injectable()
 export class AlertsService {
   constructor(
     @Inject(DatabaseService) private readonly db: DatabaseService,
     @Inject(CARD_FORECAST) private readonly cards: CardForecast,
-    @Inject(GOALS_READS) private readonly goals: GoalsReads,
     @Inject(PLANNING_READS) private readonly planning: PlanningReads,
     @Inject(COMMITMENT_READS) private readonly commitments: CommitmentReads,
   ) {}
   async preferences() {
     const [p] = await this.db.query(
-      'SELECT due_days AS "dueDays",budget_percent AS "budgetPercent",bills,budgets,budget_early AS "budgetEarly",negative_balance AS "negativeBalance",goals FROM wallet.alert_preferences WHERE user_id=$1 AND workspace_id=wallet.current_workspace_id()',
+      'SELECT due_days AS "dueDays",budget_percent AS "budgetPercent",bills,budgets,budget_early AS "budgetEarly",negative_balance AS "negativeBalance" FROM wallet.alert_preferences WHERE user_id=$1 AND workspace_id=wallet.current_workspace_id()',
       [this.db.actorId],
     );
     return (p as AlertPreferencesDto | undefined) ?? defaults;
   }
   async save(p: AlertPreferencesDto) {
     await this.db.query(
-      'INSERT INTO wallet.alert_preferences(user_id,due_days,budget_percent,bills,budgets,negative_balance,goals,budget_early) VALUES($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT(user_id,workspace_id) DO UPDATE SET due_days=EXCLUDED.due_days,budget_percent=EXCLUDED.budget_percent,bills=EXCLUDED.bills,budgets=EXCLUDED.budgets,negative_balance=EXCLUDED.negative_balance,goals=EXCLUDED.goals,budget_early=EXCLUDED.budget_early',
+      'INSERT INTO wallet.alert_preferences(user_id,due_days,budget_percent,bills,budgets,negative_balance,budget_early) VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT(user_id,workspace_id) DO UPDATE SET due_days=EXCLUDED.due_days,budget_percent=EXCLUDED.budget_percent,bills=EXCLUDED.bills,budgets=EXCLUDED.budgets,negative_balance=EXCLUDED.negative_balance,budget_early=EXCLUDED.budget_early',
       [
         this.db.actorId,
         p.dueDays,
@@ -47,7 +43,6 @@ export class AlertsService {
         p.bills,
         p.budgets,
         p.negativeBalance,
-        p.goals,
         p.budgetEarly ?? false,
       ],
     );
@@ -108,18 +103,6 @@ export class AlertsService {
             kind: 'negative',
             title: `${a.name}: previsão de saldo negativo neste mês.`,
             href: `/accounts/${a.accountId}`,
-          });
-    if (p.goals)
-      for (const g of (await this.goals.summary()).goals)
-        if (
-          g.status === 'active' &&
-          (g.underfunded || (g.deadline && g.deadline < today && g.remaining > 0))
-        )
-          active.push({
-            key: `goal:${g.id}`,
-            kind: 'goal',
-            title: `${g.name}: ${g.underfunded ? 'saldo insuficiente para cobrir as reservas' : 'prazo encerrado com valor ainda a reservar'}.`,
-            href: '/goals',
           });
     // The condition key persists across visits: dismissed/read alerts do not reopen while unchanged.
     for (const a of active)

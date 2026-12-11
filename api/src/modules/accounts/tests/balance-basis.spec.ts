@@ -810,7 +810,7 @@ it('serves dashboard and account reads in a read-only request without upgrading 
     await import('../../dashboard/controllers/dashboard.controller.js');
   const { AccountsController } = await import('../controllers/accounts.controller.js');
   const dashboard = new DashboardController(db.service, new DashboardService(accounts, ledger));
-  const controller = new AccountsController(db.service, accounts);
+  const controller = new AccountsController(db.service, accounts, basis);
   const a = await account('Read-only dashboard regression');
   await run(() => ledger.create(movement(a.id, 12500, '2026-11-01')));
   const request = { identity: { id: db.user } } as never;

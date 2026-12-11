@@ -12,7 +12,7 @@ import { TransactionSources } from './components/transaction-sources';
 import { ViewSwitcher } from '../../shared/ui/view-switcher';
 import { CategorySelect } from '../../shared/ui/category-select';
 import { useEffect, useId, useRef, useState } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   keepPreviousData,
   useInfiniteQuery,
@@ -35,10 +35,9 @@ function dateFilter(value: string | null) {
     ? value
     : '';
 }
-export function TransactionsPage() {
+export function TransactionsPage({ scopedAccount }: { scopedAccount?: string } = {}) {
   const { session } = useAuth();
   const notices = useNotifications();
-  const { accountId } = useParams();
   const [params, setParams] = useSearchParams();
   const client = useQueryClient();
   const [open, setOpen] = useState(params.has('new'));
@@ -48,7 +47,7 @@ export function TransactionsPage() {
   const fromInput = useRef<HTMLInputElement>(null);
   const rangeErrorId = useId();
   const search = params.get('search') ?? '';
-  const account = params.get('accountId') ?? accountId ?? '';
+  const account = scopedAccount ?? params.get('accountId') ?? '';
   const kind = params.get('type') ?? '';
   const category = params.get('categoryId') ?? '';
   const reconciliation = params.get('reconciliation') ?? '';
@@ -127,11 +126,15 @@ export function TransactionsPage() {
     queryFn: () => request<Transaction>(`/transactions/${transactionId}`),
   });
   useEffect(() => {
-    if (transactionId && requestedTransaction.data?.id === transactionId) {
+    if (
+      transactionId &&
+      requestedTransaction.data?.id === transactionId &&
+      (!scopedAccount || requestedTransaction.data.accountId === scopedAccount)
+    ) {
       setSelected(requestedTransaction.data);
       setOpen(true);
     }
-  }, [requestedTransaction.data, transactionId]);
+  }, [requestedTransaction.data, scopedAccount, transactionId]);
   const accounts = useQuery({
     queryKey: [session?.user.id, 'accounts'],
     queryFn: () => request<Account[]>('/accounts'),
@@ -169,7 +172,7 @@ export function TransactionsPage() {
   });
   const items = entries.data?.pages.flatMap((page) => page.items) ?? [];
   const activeFilters = [
-    ...(params.get('accountId')
+    ...(!scopedAccount && params.get('accountId')
       ? [{ key: 'accountId', label: accounts.data?.find((a) => a.id === account)?.name ?? 'Conta' }]
       : []),
     ...(category
@@ -192,7 +195,6 @@ export function TransactionsPage() {
     ...(to ? [{ key: 'to', label: `Até ${to.split('-').reverse().join('/')}` }] : []),
   ];
 
-  const accountName = accounts.data?.find((a) => a.id === accountId)?.name;
   const close = () => {
     setOpen(false);
     if (params.has('new') || params.has('transaction')) {
@@ -203,16 +205,7 @@ export function TransactionsPage() {
   };
   return (
     <div className="page-enter transactions-page">
-      {accountName ? (
-        <header className="movement-account-heading">
-          <Link className="text-button" to="/accounts">
-            ← Contas
-          </Link>
-          <h1>{accountName}</h1>
-        </header>
-      ) : (
-        <PageHeader route title="Movimentações" />
-      )}
+      {!scopedAccount && <PageHeader route title="Movimentações" />}
       {requestedTransaction.isError && <ErrorState error={requestedTransaction.error} />}
       <section className="movements-workbench" aria-label="Lista de movimentações">
         <div className="movement-toolbar">
@@ -293,22 +286,24 @@ export function TransactionsPage() {
                   <option value="reconciled">Conferidas por arquivo</option>
                 </Select>
               </label>
-              <label>
-                Conta
-                <Select
-                  aria-label="Filtrar conta"
-                  optionIcons={accountOptionIcons(accounts.data ?? [])}
-                  value={account}
-                  onChange={(e) => setAccount(e.target.value)}
-                >
-                  <option value="">Todas as contas</option>
-                  {accounts.data?.map((a) => (
-                    <option key={a.id} value={a.id}>
-                      {a.name}
-                    </option>
-                  ))}
-                </Select>
-              </label>
+              {!scopedAccount && (
+                <label>
+                  Conta
+                  <Select
+                    aria-label="Filtrar conta"
+                    optionIcons={accountOptionIcons(accounts.data ?? [])}
+                    value={account}
+                    onChange={(e) => setAccount(e.target.value)}
+                  >
+                    <option value="">Todas as contas</option>
+                    {accounts.data?.map((a) => (
+                      <option key={a.id} value={a.id}>
+                        {a.name}
+                      </option>
+                    ))}
+                  </Select>
+                </label>
+              )}
               <label>
                 Categoria
                 <CategorySelect
@@ -587,6 +582,7 @@ export function TransactionsPage() {
             accounts={accounts.data ?? []}
             categories={categories.data ?? []}
             entry={selected}
+            initialAccountId={scopedAccount}
             onSaved={() => {
               notices.success('Lançamento salvo.');
               close();

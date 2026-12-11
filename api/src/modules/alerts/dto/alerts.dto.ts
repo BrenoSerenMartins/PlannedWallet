@@ -10,7 +10,6 @@ export class AlertPreferencesDto {
   @IsBoolean()
   budgetEarly?: boolean;
   @ApiProperty({ type: Boolean }) @IsBoolean() negativeBalance!: boolean;
-  @ApiProperty({ type: Boolean }) @IsBoolean() goals!: boolean;
 }
 export class AlertActionDto {
   @ApiProperty({ enum: ['read', 'dismiss'] }) @IsIn(['read', 'dismiss']) action!:

@@ -182,7 +182,6 @@ function AlertPreferences({ initial }: { initial: Preferences }) {
         [
           ['bills', 'Faturas próximas ou vencidas'],
           ['negativeBalance', 'Previsão de saldo negativo'],
-          ['goals', 'Metas com prazo ou cobertura insuficiente'],
         ] as const
       ).map(([key, label]) => (
         <CheckboxField

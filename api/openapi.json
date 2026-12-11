@@ -151,154 +151,6 @@
         "tags": ["Health"]
       }
     },
-    "/v1/goals": {
-      "get": {
-        "operationId": "GoalsController_summary",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/GoalsSummaryDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "tags": ["Goals"]
-      },
-      "post": {
-        "operationId": "GoalsController_create",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SaveGoalDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/GoalResourceDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "tags": ["Goals"]
-      }
-    },
-    "/v1/goals/{id}": {
-      "patch": {
-        "operationId": "GoalsController_update",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SaveGoalDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/GoalResourceDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "tags": ["Goals"]
-      }
-    },
-    "/v1/goals/{id}/allocations": {
-      "post": {
-        "operationId": "GoalsController_allocate",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/AllocateGoalDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/GoalResourceDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "tags": ["Goals"]
-      }
-    },
-    "/v1/goals/{id}/allocations/{event}/undo": {
-      "post": {
-        "operationId": "GoalsController_undo",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/GoalResourceDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "tags": ["Goals"]
-      }
-    },
     "/v1/cards/invoice-destinations": {
       "get": {
         "operationId": "CardsController_invoiceDestinations",
@@ -1619,6 +1471,74 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/UpdateAccountDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountResourceDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": ["Accounts"]
+      }
+    },
+    "/v1/accounts/{id}/pockets": {
+      "post": {
+        "operationId": "AccountsController_createPocket",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreatePocketDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountResourceDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": ["Accounts"]
+      }
+    },
+    "/v1/accounts/{id}/pocket-balance": {
+      "put": {
+        "operationId": "AccountsController_pocketBalance",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PocketBalanceDto"
               }
             }
           }
@@ -3948,12 +3868,9 @@
           },
           "negativeBalance": {
             "type": "boolean"
-          },
-          "goals": {
-            "type": "boolean"
           }
         },
-        "required": ["dueDays", "budgetPercent", "bills", "budgets", "negativeBalance", "goals"]
+        "required": ["dueDays", "budgetPercent", "bills", "budgets", "negativeBalance"]
       },
       "AlertDto": {
         "type": "object",
@@ -4004,183 +3921,6 @@
           }
         },
         "required": ["action"]
-      },
-      "GoalAllocationDto": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string"
-          },
-          "goalId": {
-            "type": "string"
-          },
-          "accountId": {
-            "type": "string"
-          },
-          "delta": {
-            "type": "number"
-          },
-          "reverseOfId": {
-            "type": "string",
-            "nullable": true
-          },
-          "createdAt": {
-            "type": "string"
-          },
-          "actorId": {
-            "type": "string"
-          }
-        },
-        "required": ["id", "goalId", "accountId", "delta", "reverseOfId", "createdAt", "actorId"]
-      },
-      "GoalResourceDto": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string"
-          },
-          "name": {
-            "type": "string"
-          },
-          "target": {
-            "type": "number"
-          },
-          "deadline": {
-            "type": "string",
-            "nullable": true
-          },
-          "priority": {
-            "type": "number"
-          },
-          "status": {
-            "type": "string",
-            "enum": ["active", "completed", "archived"]
-          },
-          "version": {
-            "type": "number"
-          },
-          "allocated": {
-            "type": "number"
-          },
-          "remaining": {
-            "type": "number"
-          },
-          "progress": {
-            "type": "number"
-          },
-          "monthlyPace": {
-            "type": "number",
-            "nullable": true
-          },
-          "underfunded": {
-            "type": "boolean"
-          },
-          "allocations": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/GoalAllocationDto"
-            }
-          }
-        },
-        "required": [
-          "id",
-          "name",
-          "target",
-          "deadline",
-          "priority",
-          "status",
-          "version",
-          "allocated",
-          "remaining",
-          "progress",
-          "monthlyPace",
-          "underfunded",
-          "allocations"
-        ]
-      },
-      "GoalAccountDto": {
-        "type": "object",
-        "properties": {
-          "accountId": {
-            "type": "string"
-          },
-          "name": {
-            "type": "string"
-          },
-          "balance": {
-            "type": "number"
-          },
-          "allocated": {
-            "type": "number"
-          },
-          "free": {
-            "type": "number"
-          },
-          "deficit": {
-            "type": "number"
-          }
-        },
-        "required": ["accountId", "name", "balance", "allocated", "free", "deficit"]
-      },
-      "GoalsSummaryDto": {
-        "type": "object",
-        "properties": {
-          "goals": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/GoalResourceDto"
-            }
-          },
-          "accounts": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/GoalAccountDto"
-            }
-          },
-          "allocated": {
-            "type": "number"
-          }
-        },
-        "required": ["goals", "accounts", "allocated"]
-      },
-      "SaveGoalDto": {
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string"
-          },
-          "target": {
-            "type": "number"
-          },
-          "deadline": {
-            "type": "string",
-            "nullable": true
-          },
-          "priority": {
-            "type": "number"
-          },
-          "status": {
-            "type": "string",
-            "enum": ["active", "completed", "archived"]
-          }
-        },
-        "required": ["name", "target", "priority"]
-      },
-      "AllocateGoalDto": {
-        "type": "object",
-        "properties": {
-          "accountId": {
-            "type": "string"
-          },
-          "amount": {
-            "type": "number"
-          },
-          "action": {
-            "type": "string",
-            "enum": ["allocate", "release"]
-          }
-        },
-        "required": ["accountId", "amount", "action"]
       },
       "CardEntryResourceDto": {
         "type": "object",
@@ -5721,6 +5461,10 @@
       "AccountResourceDto": {
         "type": "object",
         "properties": {
+          "parentAccountId": {
+            "type": "string",
+            "nullable": true
+          },
           "defaultIncomeCategoryId": {
             "type": "string",
             "nullable": true
@@ -5783,6 +5527,27 @@
           "version",
           "archived"
         ]
+      },
+      "CreatePocketDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": ["name"]
+      },
+      "PocketBalanceDto": {
+        "type": "object",
+        "properties": {
+          "amount": {
+            "type": "number"
+          },
+          "date": {
+            "type": "string"
+          }
+        },
+        "required": ["amount", "date"]
       },
       "CreateAccountDto": {
         "type": "object",
@@ -7498,6 +7263,13 @@
       "ImportItemResourceDto": {
         "type": "object",
         "properties": {
+          "pocketId": {
+            "type": "string",
+            "nullable": true
+          },
+          "pocketMovement": {
+            "type": "boolean"
+          },
           "cardId": {
             "type": "string",
             "nullable": true
@@ -7639,6 +7411,12 @@
       "ImportBatchResourceDto": {
         "type": "object",
         "properties": {
+          "pockets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AccountResourceDto"
+            }
+          },
           "balanceBasis": {
             "$ref": "#/components/schemas/BalanceBasisDto"
           },
@@ -7790,6 +7568,10 @@
       "ReviewItemDto": {
         "type": "object",
         "properties": {
+          "pocketId": {
+            "type": "string",
+            "nullable": true
+          },
           "cardId": {
             "type": "string",
             "nullable": true

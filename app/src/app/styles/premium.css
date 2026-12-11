@@ -347,7 +347,6 @@
     .wealth-composition,
     .upload-panel,
     .counterparty-panel,
-    .goal-record,
     .account-record,
     .budget-group,
     .planning-invoice-section,
@@ -365,7 +364,6 @@
   .page-content
   :is(
     .account-ledger,
-    .goals-page,
     .counterparties-page,
     .planning-page,
     .wealth-page,
@@ -382,7 +380,7 @@
   margin: 0;
   min-width: 0;
 }
-:root[data-ui='bento'] body .page-content :is(.account-record h2, .goal-record h2) {
+:root[data-ui='bento'] body .page-content .account-record h2 {
   font-size: 16px;
 }
 :root[data-ui='bento'] body .page-content :is(.account-record-balance, .account-record-value) {
@@ -469,20 +467,8 @@
 :root[data-ui='bento']
   body
   .page-content
-  :is(
-    .goal-account,
-    .goal-event,
-    .wealth-overview,
-    .wealth-detail-columns,
-    .card-detail-columns,
-    .card-recurring-section
-  ) {
+  :is(.wealth-overview, .wealth-detail-columns, .card-detail-columns, .card-recurring-section) {
   background-image: none;
-}
-:root[data-ui='bento'] body .page-content .goal-record progress {
-  height: 6px;
-  border-radius: var(--radius-pill);
-  accent-color: var(--gold-primary);
 }
 :root[data-ui='bento'] body .page-content :is(.credit-selector-item, .holding-selector-item) {
   background: var(--bg-elevated);
@@ -792,7 +778,6 @@
       .wealth-composition,
       .upload-panel,
       .counterparty-panel,
-      .goal-record,
       .account-record,
       .budget-group,
       .planning-invoice-section,
@@ -881,22 +866,11 @@
 :root[data-ui='bento'] body .premium-app .more-menu a svg:first-child {
   color: var(--gold-primary);
 }
-:root[data-ui='bento'] body .page-content :is(.account-record, .goal-record)::after {
+:root[data-ui='bento'] body .page-content .account-record::after {
   display: none;
 }
 @media (max-width: 600px) {
   :root[data-ui='bento'] body .auth-entry .entry-access {
     padding: 22px;
   }
-}
-:root[data-ui='bento']
-  [data-values-hidden='true']
-  :is(
-    .goals-overview > strong,
-    .goal-event > span,
-    .goal-record .field-help,
-    .goal-account > span
-  ) {
-  filter: blur(8px);
-  user-select: none;
 }

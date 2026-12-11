@@ -31,6 +31,7 @@ export function useImportReview(batch: ImportBatch, refresh: () => Promise<unkno
     change: Partial<
       Pick<
         ImportItem,
+        | 'pocketId'
         | 'cardId'
         | 'cardBillMonth'
         | 'counterpartyId'
@@ -53,6 +54,7 @@ export function useImportReview(batch: ImportBatch, refresh: () => Promise<unkno
         method: 'PATCH',
         headers: { 'If-Match': String(batch.version) },
         body: jsonBody({
+          ...(item.pocketId !== undefined ? { pocketId: item.pocketId } : {}),
           cardId: item.cardId,
           cardBillMonth: item.cardBillMonth,
           counterpartyId: item.counterpartyId,

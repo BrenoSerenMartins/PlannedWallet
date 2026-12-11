@@ -116,70 +116,6 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  '/v1/goals': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get: operations['GoalsController_summary'];
-    put?: never;
-    post: operations['GoalsController_create'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/v1/goals/{id}': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch: operations['GoalsController_update'];
-    trace?: never;
-  };
-  '/v1/goals/{id}/allocations': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post: operations['GoalsController_allocate'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/v1/goals/{id}/allocations/{event}/undo': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post: operations['GoalsController_undo'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
   '/v1/cards/invoice-destinations': {
     parameters: {
       query?: never;
@@ -834,6 +770,38 @@ export interface paths {
     options?: never;
     head?: never;
     patch: operations['AccountsController_update'];
+    trace?: never;
+  };
+  '/v1/accounts/{id}/pockets': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['AccountsController_createPocket'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/accounts/{id}/pocket-balance': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put: operations['AccountsController_pocketBalance'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
     trace?: never;
   };
   '/v1/accounts/{id}/benefit-planning-month': {
@@ -1968,7 +1936,6 @@ export interface components {
       /** @default false */
       budgetEarly: boolean;
       negativeBalance: boolean;
-      goals: boolean;
     };
     AlertDto: {
       id: string;
@@ -1985,58 +1952,6 @@ export interface components {
     AlertActionDto: {
       /** @enum {string} */
       action: 'read' | 'dismiss';
-    };
-    GoalAllocationDto: {
-      id: string;
-      goalId: string;
-      accountId: string;
-      delta: number;
-      reverseOfId: string | null;
-      createdAt: string;
-      actorId: string;
-    };
-    GoalResourceDto: {
-      id: string;
-      name: string;
-      target: number;
-      deadline: string | null;
-      priority: number;
-      /** @enum {string} */
-      status: 'active' | 'completed' | 'archived';
-      version: number;
-      allocated: number;
-      remaining: number;
-      progress: number;
-      monthlyPace: number | null;
-      underfunded: boolean;
-      allocations: components['schemas']['GoalAllocationDto'][];
-    };
-    GoalAccountDto: {
-      accountId: string;
-      name: string;
-      balance: number;
-      allocated: number;
-      free: number;
-      deficit: number;
-    };
-    GoalsSummaryDto: {
-      goals: components['schemas']['GoalResourceDto'][];
-      accounts: components['schemas']['GoalAccountDto'][];
-      allocated: number;
-    };
-    SaveGoalDto: {
-      name: string;
-      target: number;
-      deadline?: string | null;
-      priority: number;
-      /** @enum {string} */
-      status?: 'active' | 'completed' | 'archived';
-    };
-    AllocateGoalDto: {
-      accountId: string;
-      amount: number;
-      /** @enum {string} */
-      action: 'allocate' | 'release';
     };
     CardEntryResourceDto: {
       id: string;
@@ -2508,6 +2423,7 @@ export interface components {
       reviewReason?: 'same_day' | 'statement_conflict';
     };
     AccountResourceDto: {
+      parentAccountId?: string | null;
       defaultIncomeCategoryId?: string | null;
       defaultExpenseCategoryId?: string | null;
       /** @enum {string} */
@@ -2524,6 +2440,13 @@ export interface components {
       balance: number;
       version: number;
       archived: boolean;
+    };
+    CreatePocketDto: {
+      name: string;
+    };
+    PocketBalanceDto: {
+      amount: number;
+      date: string;
     };
     CreateAccountDto: {
       defaultIncomeCategoryId?: string | null;
@@ -3004,6 +2927,8 @@ export interface components {
       lastFourDigits: string | null;
     };
     ImportItemResourceDto: {
+      pocketId?: string | null;
+      pocketMovement?: boolean;
       cardId?: string | null;
       cardBillMonth?: string | null;
       counterpartyName?: string | null;
@@ -3038,6 +2963,7 @@ export interface components {
       categoryId: string | null;
     };
     ImportBatchResourceDto: {
+      pockets?: components['schemas']['AccountResourceDto'][];
       balanceBasis?: components['schemas']['BalanceBasisDto'];
       willInitializeOpening?: boolean;
       institution: string;
@@ -3077,6 +3003,7 @@ export interface components {
       metadata: components['schemas']['SettlementMetadataResourceDto'];
     };
     ReviewItemDto: {
+      pocketId?: string | null;
       cardId?: string | null;
       cardBillMonth?: string | null;
       counterpartyId?: string | null;
@@ -3367,113 +3294,6 @@ export interface operations {
           [name: string]: unknown;
         };
         content?: never;
-      };
-    };
-  };
-  GoalsController_summary: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['GoalsSummaryDto'];
-        };
-      };
-    };
-  };
-  GoalsController_create: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['SaveGoalDto'];
-      };
-    };
-    responses: {
-      201: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['GoalResourceDto'];
-        };
-      };
-    };
-  };
-  GoalsController_update: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['SaveGoalDto'];
-      };
-    };
-    responses: {
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['GoalResourceDto'];
-        };
-      };
-    };
-  };
-  GoalsController_allocate: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['AllocateGoalDto'];
-      };
-    };
-    responses: {
-      201: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['GoalResourceDto'];
-        };
-      };
-    };
-  };
-  GoalsController_undo: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['GoalResourceDto'];
-        };
       };
     };
   };
@@ -4453,6 +4273,52 @@ export interface operations {
     requestBody: {
       content: {
         'application/json': components['schemas']['UpdateAccountDto'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['AccountResourceDto'];
+        };
+      };
+    };
+  };
+  AccountsController_createPocket: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CreatePocketDto'];
+      };
+    };
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['AccountResourceDto'];
+        };
+      };
+    };
+  };
+  AccountsController_pocketBalance: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['PocketBalanceDto'];
       };
     };
     responses: {

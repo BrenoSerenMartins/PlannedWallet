@@ -14,7 +14,7 @@ import type {
   BackupAccount,
   BackupTransaction,
 } from '../../../core/integration/index.js';
-import { exactAmount, requireVersion } from '../../../core/rest/index.js';
+import { dateOnly, exactAmount, requireVersion } from '../../../core/rest/index.js';
 import { BalanceBasisRepository } from '../repositories/balance-basis.repository.js';
 import { coveredReferences, newestReference } from './bank-reference.js';
 const observed = (basis: BalanceBasis) =>
@@ -58,7 +58,7 @@ export class BalanceBasisService implements AccountBalanceBasis {
       createdAt: new Date().toISOString(),
     };
   }
-  async correct(accountId: string, input: BalanceCorrectionInput) {
+  async correct(accountId: string, input: BalanceCorrectionInput, referenceDate?: string) {
     const s = await this.state(accountId);
     if (s.archived) throw new ConflictException('Esta conta está arquivada.');
     if (input.expectedVersion !== undefined) requireVersion(s.version, input.expectedVersion);
@@ -67,13 +67,22 @@ export class BalanceBasisService implements AccountBalanceBasis {
         'O saldo mudou. Atualize a conta e confira a diferença novamente.',
       );
     exactAmount(input.targetBalance);
-    const difference = exactAmount(input.targetBalance - s.balance);
-    if (!difference && s.basis.kind !== 'unknown' && !s.basis.reviewRequired)
+    const date = referenceDate ? dateOnly(referenceDate) : today();
+    if (date > today())
+      throw new UnprocessableEntityException('Informe uma data de referência até hoje.');
+    const previous = referenceDate
+      ? exactAmount(
+          s.base +
+            (await this.repo.net(accountId, date, true)) +
+            (await this.repo.unobservedOn(accountId, date)),
+        )
+      : s.balance;
+    const difference = exactAmount(input.targetBalance - previous);
+    if (!referenceDate && !difference && s.basis.kind !== 'unknown' && !s.basis.reviewRequired)
       throw new UnprocessableEntityException('O saldo já corresponde ao valor informado.');
     if (!input.reason.trim())
       throw new UnprocessableEntityException('Informe o motivo da correção.');
-    const date = today();
-    if (!(await this.repo.snapshot(accountId, date)))
+    if (!(await this.repo.snapshot(accountId, date, !!referenceDate)))
       throw new ConflictException(
         'Existem lançamentos futuros nesta conta. Revise-os antes de corrigir o saldo atual.',
       );
@@ -97,7 +106,7 @@ export class BalanceBasisService implements AccountBalanceBasis {
       id,
     );
     event.details = {
-      previousBalance: s.balance,
+      previousBalance: previous,
       targetBalance: input.targetBalance,
       difference,
       knownSameDayIds: await this.repo.knownDateIds(accountId, date),

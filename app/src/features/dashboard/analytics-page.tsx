@@ -1,11 +1,8 @@
 import { PageHeader } from '../../shared/ui/page-header';
 import { useSearchParams, Link } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
-import { ArrowUpRight, Target } from 'lucide-react';
+import { ArrowUpRight } from 'lucide-react';
 import { useDashboard } from './hooks/use-dashboard';
 import { useFinancialVisibility } from '../../shared/privacy/financial-visibility';
-import { request } from '../../shared/api/client';
-import type { components } from '../../shared/api/generated';
 import { dateToday, money } from '../../shared/formatting/money';
 import { validMonth } from '../../shared/formatting/month';
 import { MonthPicker } from '../../shared/ui/controls/month-picker';
@@ -20,10 +17,6 @@ export function AnalyticsPage() {
     { visible } = useFinancialVisibility();
   const month = validMonth(params.get('month')) ? params.get('month')! : dateToday().slice(0, 7);
   const { summary, plan, transactionsLink } = useDashboard(month);
-  const goals = useQuery({
-    queryKey: ['goals'],
-    queryFn: () => request<components['schemas']['GoalsSummaryDto']>('/goals'),
-  });
   const allGroups = summary.data?.expenseGroups.filter((g) => g.amount > 0) ?? [];
   const groups =
       allGroups.length > 5
@@ -127,46 +120,6 @@ export function AnalyticsPage() {
           visible={visible}
           link={transactionsLink('expense')}
         />
-        <section className="bento-soft-card analytics-goals">
-          <div className="bento-card-heading">
-            <h2>Suas próximas conquistas</h2>
-            <Link to="/goals" aria-label="Ver metas">
-              <ArrowUpRight size={18} />
-            </Link>
-          </div>
-          {goals.isPending ? (
-            <Loading layout="chart" />
-          ) : goals.isError ? (
-            <ErrorState error={goals.error} retry={() => void goals.refetch()} />
-          ) : !goals.data.goals.filter((g) => g.status !== 'archived').length ? (
-            <div className="bento-empty">
-              <Target size={28} />
-              <p>Dê um destino aos seus planos.</p>
-              <Link className="text-button" to="/goals">
-                Criar minha primeira meta
-              </Link>
-            </div>
-          ) : (
-            goals.data.goals
-              .filter((g) => g.status !== 'archived')
-              .slice(0, 4)
-              .map((g) => (
-                <Link className="analytics-goal" key={g.id} to="/goals">
-                  <div>
-                    <strong>{g.name}</strong>
-                    <span>{visible ? `${Math.round(g.progress)}%` : '•••'}</span>
-                  </div>
-                  <progress
-                    aria-label={`Progresso de ${g.name}`}
-                    aria-valuetext={visible ? `${Math.round(g.progress)}%` : 'Oculto'}
-                    max={100}
-                    value={visible ? g.progress : 0}
-                  />
-                  <p>{visible ? `${money(g.allocated)} de ${money(g.target)}` : '••••••'}</p>
-                </Link>
-              ))
-          )}
-        </section>
       </div>
       <details className="bento-soft-card analytics-composition">
         <summary>Resultado e disponibilidade do mês</summary>

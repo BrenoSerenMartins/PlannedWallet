@@ -8,6 +8,7 @@ import { BalanceHistoryPanel, balanceHistoryQuery } from './components/balance-h
 import { BalanceAdjustmentForm } from './components/balance-adjustment-form';
 import { Select } from '../../shared/ui/controls/select';
 import { AccountForm } from './components/account-form';
+import { useSearchParams } from 'react-router-dom';
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus } from 'lucide-react';
@@ -57,7 +58,12 @@ export function AccountsPage() {
       setReferenceBusy(null);
     }
   }
-  const [scope, setScope] = useState('all');
+  const [params, setParams] = useSearchParams();
+  const requestedScope = params.get('scope');
+  const scope =
+    requestedScope && ['cash', 'benefits', 'reserve'].includes(requestedScope)
+      ? requestedScope
+      : 'all';
   const [search, setSearch] = useState('');
   const [open, setOpen] = useState(false);
   const [adjusting, setAdjusting] = useState<Account>();
@@ -69,6 +75,7 @@ export function AccountsPage() {
   });
   const visibleAccounts = (accounts.data ?? []).filter(
     (a) =>
+      (!a.parentAccountId || scope === 'reserve') &&
       a.name.toLocaleLowerCase('pt-BR').includes(search.trim().toLocaleLowerCase('pt-BR')) &&
       (scope === 'all' ||
         (scope === 'benefits'
@@ -92,7 +99,9 @@ export function AccountsPage() {
           <Select
             aria-label="Tipo de conta"
             value={scope}
-            onChange={(event) => setScope(event.target.value)}
+            onChange={(event) =>
+              setParams(event.target.value === 'all' ? {} : { scope: event.target.value })
+            }
           >
             <option value="all">Todas as contas</option>
             <option value="cash">Dinheiro</option>

@@ -643,17 +643,62 @@ export class LedgerService implements LedgerWrites, LedgerReads {
       });
     });
   }
+  async createImportedPocketTransfer(input: TransactionInput, pocketId: string) {
+    return this.repository.runTransactionAction('transfer_recorded', async () => {
+      const pocket = await this.accounts.find(pocketId, true);
+      if (
+        pocket.parentAccountId !== input.accountId ||
+        pocket.archived ||
+        !input.importBatchId ||
+        input.transactionType !== 'transfer'
+      )
+        throw new UnprocessableEntityException('Escolha um cofrinho ativo desta conta.');
+      const transferGroupId = await this.repository.createTransferGroup(true);
+      const bank = await this.create(
+        {
+          ...input,
+          categoryId: null,
+          counterpartyId: null,
+          classificationRuleId: null,
+          rememberCategory: false,
+          rememberCounterparty: false,
+          transferGroupId,
+        },
+        true,
+        false,
+      );
+      await this.create(
+        {
+          accountId: pocket.id,
+          transactionDate: input.transactionDate,
+          description: input.description,
+          amount: -input.amount,
+          transactionType: 'transfer',
+          transferGroupId,
+          importBatchId: input.importBatchId,
+          deferBalanceRefresh: true,
+        },
+        true,
+        false,
+      );
+      return bank;
+    });
+  }
   removeBatchEvidence(batchId: string) {
     return this.repository.removeBatchEvidence(batchId);
   }
   async reverseBatch(batchId: string) {
     return this.repository.runTransactionAction('statement_import_reversed', async () => {
       const entries = await this.repository.batchEntries(batchId);
-      if (entries.some((e) => e.version !== 1 || e.transfer_group_id))
+      if (entries.some((e) => e.version !== 1 || (e.transfer_group_id && !e.pocket_import)))
         throw new ConflictException(
           'Existem lançamentos alterados. Resolva as alterações antes de desfazer.',
         );
       await this.repository.reverseBatch(batchId);
+      for (const accountId of new Set(
+        entries.filter((e) => e.pocket_import).map((e) => e.account_id),
+      ))
+        await this.balanceBasis.refresh(accountId);
     });
   }
 }

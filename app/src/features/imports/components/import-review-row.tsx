@@ -5,7 +5,7 @@ import type { CardsSummary } from '../../../shared/api/resources';
 import { MonthPicker } from '../../../shared/ui/controls/month-picker';
 import { Select } from '../../../shared/ui/controls/select';
 import { ImportCounterpartyEditor } from './import-counterparty-editor';
-import type { ImportItem, Category } from '../../../shared/api/resources';
+import type { Account, ImportItem, Category } from '../../../shared/api/resources';
 import { CategorySelect } from '../../../shared/ui/category-select';
 import { money, shortDate } from '../../../shared/formatting/money';
 import { SettlementDetails } from '../../../shared/ui/settlement-details';
@@ -15,6 +15,7 @@ export function ImportReviewRow({
   sourceKind,
   disabled,
   categories,
+  pockets = [],
   onReview,
 }: {
   item: ImportItem;
@@ -22,11 +23,13 @@ export function ImportReviewRow({
   sourceKind: string;
   disabled: boolean;
   categories: Category[];
+  pockets?: Account[];
   onReview: (
     item: ImportItem,
     change: Partial<
       Pick<
         ImportItem,
+        | 'pocketId'
         | 'cardId'
         | 'cardBillMonth'
         | 'counterpartyId'
@@ -170,6 +173,7 @@ export function ImportReviewRow({
           onChange={(e) =>
             void onReview(item, {
               transactionType: e.target.value as ImportItem['transactionType'],
+              pocketId: null,
               cardId: null,
               cardBillMonth: null,
               categoryId: null,
@@ -192,6 +196,31 @@ export function ImportReviewRow({
           )}
           <option value="transfer">Transferência</option>
         </Select>
+        {item.pocketMovement && (
+          <label>
+            Cofrinho
+            <Select
+              aria-label={`Cofrinho do movimento ${item.sourceRow}`}
+              value={item.pocketId === null ? 'neutral' : (item.pocketId ?? '')}
+              disabled={locked}
+              onChange={(event) =>
+                void onReview(item, {
+                  pocketId: event.target.value === 'neutral' ? null : event.target.value,
+                })
+              }
+            >
+              <option value="" disabled>
+                Escolher destino
+              </option>
+              <option value="neutral">Movimentação neutra sem cofrinho</option>
+              {pockets.map((pocket) => (
+                <option key={pocket.id} value={pocket.id}>
+                  {pocket.name}
+                </option>
+              ))}
+            </Select>
+          </label>
+        )}
         {['income', 'expense'].includes(item.transactionType) && (
           <CategorySelect
             aria-label={`Categoria do movimento ${item.sourceRow}`}

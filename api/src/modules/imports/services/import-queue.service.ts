@@ -1,3 +1,4 @@
+import { pocketMovement } from './pocket-matching.js';
 import { ImportInvoices } from '../../../core/integration/import-invoices.js';
 import { randomUUID } from 'node:crypto';
 import {
@@ -431,7 +432,7 @@ export class ImportQueueService implements OnModuleInit, OnModuleDestroy {
       this.db.query(
         `SELECT id FROM wallet.financial_accounts
        WHERE workspace_id=wallet.current_workspace_id() AND institution=$1 AND archived_at IS NULL
-       AND ($1<>'alelo' OR type='benefit_food') LIMIT 2`,
+       AND parent_account_id IS NULL AND ($1<>'alelo' OR type='benefit_food') LIMIT 2`,
         [detected.institution],
       ),
     );
@@ -454,6 +455,13 @@ export class ImportQueueService implements OnModuleInit, OnModuleDestroy {
           : { cardPayments: new Set<string>(), links: [] };
       const items = draft.items.filter((item) => !item.duplicateLocked);
       const reasons = [
+        items.some(
+          (item) =>
+            item.selected &&
+            item.pocketMovement &&
+            item.pocketId === undefined &&
+            pocketMovement(account.institution, item.transactionType, item.description)?.recognized,
+        ) && 'Há transferências de reserva. Escolha o cofrinho na revisão.',
         !source.automatic && 'A importação automática estava desligada no envio.',
         draft.status !== 'draft' &&
           'Este extrato já tem um histórico. Confira a revisão existente.',

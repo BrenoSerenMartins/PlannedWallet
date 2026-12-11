@@ -1199,6 +1199,113 @@ function statementImports() {
   );
 }
 
+it('pairs scoped pocket movements, learns a confirmed destination and reverses without double counting', async () => {
+  const imports = statementImports();
+  const bank = await account('Pocket bank');
+  const other = await account('Another pocket bank');
+  const pocket = await run(() => accounts.createPocket(bank.id, 'Emergências'));
+  const foreignPocket = await run(() => accounts.createPocket(other.id, 'Emergências'));
+  const upload = (
+    reference: string,
+    date: string,
+    description: string,
+    amount: number,
+    opening: number,
+  ) =>
+    run(() =>
+      imports.upload(bank.id, Buffer.from(reference), 'pocket.csv', {
+        institution: 'mercado_pago',
+        reportType: 'account_statement',
+        openingBalance: opening,
+        closingBalance: opening + amount,
+        items: [
+          {
+            sourceRow: 1,
+            sourcePage: 1,
+            transactionDate: date,
+            description,
+            sourceOperationId: reference,
+            amount,
+            balanceAfter: opening + amount,
+          },
+        ],
+      }),
+    );
+  const draft = await upload(
+    'pocket-deposit',
+    '2026-11-10',
+    'Reserva por gasto Reserva XPTO',
+    -20000,
+    100000,
+  );
+  expect(draft.items[0]).toMatchObject({ pocketMovement: true, transactionType: 'transfer' });
+  await expect(
+    run(() =>
+      imports.review(
+        draft.id,
+        draft.items[0].id,
+        {
+          selected: true,
+          transactionType: 'transfer',
+          pocketId: foreignPocket.id,
+        },
+        String(draft.version),
+      ),
+    ),
+  ).rejects.toThrow('cofrinho desta conta');
+  const reviewed = await run(() =>
+    imports.review(
+      draft.id,
+      draft.items[0].id,
+      {
+        selected: true,
+        transactionType: 'transfer',
+        pocketId: pocket.id,
+      },
+      String(draft.version),
+    ),
+  );
+  await run(() => imports.confirm(reviewed.id, reviewed.version, 'pocket-deposit-key'));
+  expect((await run(() => accounts.find(bank.id))).balance).toBe(80000);
+  expect((await run(() => accounts.find(pocket.id))).balance).toBe(20000);
+  const second = await upload(
+    'pocket-deposit-second',
+    '2026-11-12',
+    'Reserva por gasto Reserva XPTO',
+    -5000,
+    80000,
+  );
+  expect(second.items[0].pocketId).toBe(pocket.id);
+  await run(() => imports.confirm(second.id, second.version, 'pocket-second-key'));
+  await run(() => imports.confirm(second.id, second.version, 'pocket-second-key'));
+  expect((await run(() => accounts.find(pocket.id))).balance).toBe(25000);
+  await run(() =>
+    basis.correct(
+      pocket.id,
+      {
+        expectedBalance: 25000,
+        targetBalance: 30000,
+        reason: 'Conferência no banco',
+      },
+      '2026-11-11',
+    ),
+  );
+  expect((await run(() => accounts.find(pocket.id))).balance).toBe(35000);
+  const withdrawal = await upload(
+    'pocket-withdrawal',
+    '2026-11-13',
+    'Dinheiro retirado Emergências',
+    4000,
+    75000,
+  );
+  expect(withdrawal.items[0].pocketId).toBe(pocket.id);
+  await run(() => imports.confirm(withdrawal.id, withdrawal.version, 'pocket-withdrawal-key'));
+  expect((await run(() => accounts.find(pocket.id))).balance).toBe(31000);
+  const confirmed = await run(() => imports.preview(withdrawal.id));
+  await run(() => imports.reverse(confirmed.id, String(confirmed.version)));
+  expect((await run(() => accounts.find(pocket.id))).balance).toBe(35000);
+  expect((await run(() => accounts.find(bank.id))).balance).toBe(75000);
+});
 it('confirms an imported invoice payment atomically and never duplicates its bank debit', async () => {
   const imports = statementImports();
   const bank = await account('Invoice import bank');
@@ -1323,11 +1430,9 @@ it('counts only payments made in the selected month and can explicitly include a
   }
 });
 
-import { GoalsService } from '../../goals/services/goals.service.js';
 import { SharingService } from '../../workspaces/services/sharing.service.js';
 import { AlertsService } from '../../alerts/services/alerts.service.js';
 import { RecognitionService } from '../../ledger/services/recognition.service.js';
-const goals = new GoalsService(db.service, accounts, receipts);
 const sharing = new SharingService(db.service);
 const planningCycle = new PlanningService(
   new PlanningRepository(db.service),
@@ -1336,7 +1441,7 @@ const planningCycle = new PlanningService(
   accounts,
   cards,
 );
-const alerts = new AlertsService(db.service, cards, goals, planningCycle, commitments);
+const alerts = new AlertsService(db.service, cards, planningCycle, commitments);
 const recognitionCrypto = new FinancialCryptoService(db.service, {
   appDataKey: Buffer.alloc(32, 7).toString('base64'),
 } as never);
@@ -1406,73 +1511,6 @@ it('uses optional account defaults by direction while preserving explicit choice
   ).toBe(false);
   await run(() => categories.archive(expense.id));
   expect((await run(() => ledger.create(base))).categoryId).toBeNull();
-});
-it('allocates existing money once, preserves account balances and supports guarded release/undo with visible deficits', async () => {
-  const a = await account('Goal cycle'),
-    before = a.balance;
-  const g = await run(() =>
-    goals.save({ name: 'Emergency cycle', target: 200000, priority: 1, deadline: '2027-01-01' }),
-  );
-  const allocated = await run(() =>
-    goals.allocate(
-      g.id,
-      { accountId: a.id, amount: 80000, action: 'allocate' },
-      String(g.version),
-      'goal-cycle-first',
-    ),
-  );
-  expect(allocated.allocated).toBe(80000);
-  expect((await run(() => accounts.find(a.id))).balance).toBe(before);
-  const g2 = await run(() => goals.save({ name: 'Travel cycle', target: 50000, priority: 2 }));
-  await expect(
-    run(() =>
-      goals.allocate(
-        g2.id,
-        { accountId: a.id, amount: 30000, action: 'allocate' },
-        String(g2.version),
-        'goal-cycle-over',
-      ),
-    ),
-  ).rejects.toThrow('insuficiente');
-  const released = await run(() =>
-    goals.allocate(
-      g.id,
-      { accountId: a.id, amount: 20000, action: 'release' },
-      String(allocated.version),
-      'goal-cycle-release',
-    ),
-  );
-  const undone = await run(() =>
-    goals.undo(
-      g.id,
-      released.allocations.find((e) => e.delta === -20000)!.id,
-      String(released.version),
-      'goal-cycle-undo',
-    ),
-  );
-  expect(undone.allocated).toBe(80000);
-  await run(() =>
-    ledger.create({
-      accountId: a.id,
-      description: 'External spend cycle',
-      amount: -50000,
-      transactionDate: '2026-11-01',
-      transactionType: 'expense',
-    }),
-  );
-  expect((await run(() => goals.summary())).goals.find((x) => x.id === g.id)?.underfunded).toBe(
-    true,
-  );
-  await expect(
-    db.forUser(db.other, () =>
-      goals.allocate(
-        g.id,
-        { accountId: a.id, amount: 1, action: 'allocate' },
-        String(undone.version),
-        'goal-foreign',
-      ),
-    ),
-  ).rejects.toThrow();
 });
 it('forecasts recurring card charges and replaces them with one confirmed or linked purchase, including cancellation and retry', async () => {
   const { card } = await makeCard('Recurring cycle');
@@ -1563,7 +1601,7 @@ it('forecasts recurring card charges and replaces them with one confirmed or lin
   );
   expect((await currentCard(card.id)).purchases.filter((p) => !p.canceled)).toHaveLength(2);
 });
-it('round-trips goals, allocations, default categories and recurring card associations in backup v13', async () => {
+it('round-trips pockets, default categories and recurring card associations in backup v13', async () => {
   const complete = new DataExportService(
     accounts,
     categories,
@@ -1576,11 +1614,12 @@ it('round-trips goals, allocations, default categories and recurring card associ
     commitments,
     cards,
     wealth,
-    goals,
   );
+  const pocketBank = await account('Restorable cofrinho bank');
+  const pocket = await run(() => accounts.createPocket(pocketBank.id, 'Restorable cofrinho'));
+  await run(() => accounts.rememberPocketAlias(pocket.id, 'reserva por gasto casa'));
   const source = await run(() => complete.backup());
   expect(source.version).toBe(13);
-  expect(source.goals!.goals.length).toBeGreaterThan(0);
   expect(source.cards!.recurringCharges!.length).toBeGreaterThan(0);
   const workspace = await db.forUser(
     db.user,
@@ -1600,17 +1639,12 @@ it('round-trips goals, allocations, default categories and recurring card associ
       const draft = await complete.preview(source);
       await complete.confirm(draft.id);
       const restored = await complete.backup();
-      expect(
-        restored.goals!.goals.map((g) => ({
-          name: g.name,
-          total: g.allocations.reduce((n, e) => n + e.delta, 0),
-        })),
-      ).toEqual(
-        source.goals!.goals.map((g) => ({
-          name: g.name,
-          total: g.allocations.reduce((n, e) => n + e.delta, 0),
-        })),
-      );
+      const restoredBank = restored.accounts.find((entry) => entry.name === pocketBank.name);
+      expect(restored.accounts.find((entry) => entry.name === pocket.name)).toMatchObject({
+        parentAccountId: restoredBank?.id,
+        pocketAliases: ['reserva por gasto casa'],
+      });
+      expect(restoredBank?.id).not.toBe(pocketBank.id);
       expect(restored.cards!.recurringCharges).toHaveLength(source.cards!.recurringCharges!.length);
       expect(
         restored.accounts.find((a) => a.name === 'Defaults cycle')?.defaultIncomeCategoryId,
@@ -1797,7 +1831,6 @@ it('shares through expiring invitations, enforces reader/editor/owner capabiliti
         bills: false,
         budgets: false,
         negativeBalance: false,
-        goals: false,
       }),
     false,
     workspace,
@@ -1881,7 +1914,6 @@ it('persists alert preferences, read/dismiss state and condition deduplication s
     bills: false,
     budgets: false,
     negativeBalance: false,
-    goals: false,
   };
   await run(() => alerts.save(p));
   expect((await run(() => alerts.list())).preferences).toEqual(p);
@@ -2373,7 +2405,6 @@ it('has independent early and limit budget alerts and keeps dismissed thresholds
   const service = new AlertsService(
     db.service,
     cards,
-    goals,
     {
       summary: async () => ({
         lines: [
@@ -2390,7 +2421,6 @@ it('has independent early and limit budget alerts and keeps dismissed thresholds
     budgets: true,
     bills: false,
     negativeBalance: false,
-    goals: false,
   };
   expect((await run(() => service.save(prefs))).items).toHaveLength(0);
   const early = (await run(() => service.save({ ...prefs, budgetEarly: true }))).items[0];
@@ -2459,75 +2489,6 @@ it('converts wealth history and investment snapshots without changing their cont
     }
     expect(await repo.snapshot()).toEqual(afterEdit);
   });
-});
-
-it('stores new asset values, goal amounts and allocation reversals through the protected database path', async () => {
-  const a = await account('Protected goal');
-  const {
-    rows: [workspace],
-  } = await db.engine.query<{ id: string }>(
-    'SELECT id FROM wallet.workspaces WHERE user_id=$1 AND is_default',
-    [db.user],
-  );
-  recognitionCrypto.onModuleInit();
-  await db.engine.query('UPDATE wallet.workspaces SET encrypt_financial_writes=true WHERE id=$1', [
-    workspace.id,
-  ]);
-  try {
-    const asset = await run(() =>
-      wealth.saveItem(
-        {
-          name: 'Protected asset',
-          kind: 'asset',
-          value: 1234,
-          valuationDate: '2026-11-15',
-          notes: '',
-        },
-        undefined,
-        undefined,
-        randomUUID(),
-      ),
-    );
-    expect(asset.value).toBe(1234);
-    const goal = await run(() => goals.save({ name: 'Protected goal', target: 5000, priority: 1 }));
-    const allocated = await run(() =>
-      goals.allocate(
-        goal.id,
-        { accountId: a.id, amount: 2500, action: 'allocate' },
-        String(goal.version),
-        randomUUID(),
-      ),
-    );
-    expect(allocated).toMatchObject({ target: 5000, allocated: 2500 });
-    const restored = await run(() =>
-      goals.undo(goal.id, allocated.allocations[0].id, String(allocated.version), randomUUID()),
-    );
-    expect(restored.allocated).toBe(0);
-    await run(async () => {
-      const [storedAsset] = await db.service.query(
-        'SELECT value_minor,amounts_ciphertext FROM wallet.wealth_items WHERE id=$1',
-        [asset.id],
-      );
-      expect(storedAsset).toMatchObject({ value_minor: null, amounts_ciphertext: { v: 2 } });
-      const [stored] = await db.service.query(
-        'SELECT target_minor,amounts_ciphertext FROM wallet.savings_goals WHERE id=$1',
-        [goal.id],
-      );
-      expect(stored).toMatchObject({ target_minor: null, amounts_ciphertext: { v: 2 } });
-      const deltas = await db.service.query(
-        'SELECT delta_minor,amounts_ciphertext FROM wallet.goal_allocations WHERE goal_id=$1',
-        [goal.id],
-      );
-      expect(deltas).toHaveLength(2);
-      for (const row of deltas)
-        expect(row).toMatchObject({ delta_minor: null, amounts_ciphertext: { v: 2 } });
-    });
-  } finally {
-    await db.engine.query(
-      'UPDATE wallet.workspaces SET encrypt_financial_writes=false WHERE id=$1',
-      [workspace.id],
-    );
-  }
 });
 
 it('protects card limits, purchase amounts and installment descriptions during normal writes', async () => {

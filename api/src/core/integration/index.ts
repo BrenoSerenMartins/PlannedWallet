@@ -15,6 +15,8 @@ export const CATEGORY_READS = Symbol('CATEGORY_READS');
 export const LEDGER_WRITES = Symbol('LEDGER_WRITES');
 export const LEDGER_READS = Symbol('LEDGER_READS');
 export interface AccountResource {
+  parentAccountId?: string | null;
+  pocketAliases?: string[];
   defaultIncomeCategoryId?: string | null;
   defaultExpenseCategoryId?: string | null;
   benefitCreditMonth?: 'received' | 'following';
@@ -81,6 +83,7 @@ export interface TransactionInput {
   transferGroupId?: string;
 }
 export interface AccountReads {
+  rememberPocketAlias?(id: string, alias: string): Promise<void>;
   positions(dates: string[]): Promise<import('./budget.js').HistoricalPosition[]>;
   list(): Promise<AccountResource[]>;
   find(id: string, lock?: boolean): Promise<AccountResource>;
@@ -97,6 +100,7 @@ export interface LedgerWrites {
   applyClassificationRule(ruleId: string): Promise<{ updated: number }>;
   attachRefund(transactionId: string, refundOfId: string): Promise<void>;
   create(input: TransactionInput, imported?: boolean): Promise<{ id: string }>;
+  createImportedPocketTransfer?(input: TransactionInput, pocketId: string): Promise<{ id: string }>;
   recordEvidence(transactionId: string, accountId: string, evidence: SourceEvidence): Promise<void>;
   removeBatchEvidence(batchId: string): Promise<void>;
   reverseBatch(batchId: string): Promise<void>;
@@ -160,6 +164,8 @@ export const ACCOUNT_BACKUP = Symbol('ACCOUNT_BACKUP');
 export const CATEGORY_BACKUP = Symbol('CATEGORY_BACKUP');
 export const LEDGER_BACKUP = Symbol('LEDGER_BACKUP');
 export interface BackupAccount {
+  parentAccountId?: string | null;
+  pocketAliases?: string[];
   defaultIncomeCategoryId?: string | null;
   defaultExpenseCategoryId?: string | null;
   benefitCreditMonth?: 'received' | 'following';
@@ -201,7 +207,6 @@ export interface BackupTransaction {
 export interface BackupPayload {
   format: 'plannedwallet';
   version: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13;
-  goals?: GoalBackup;
   cards?: import('./cards.js').CardsSnapshot;
   wealth?: import('./wealth.js').WealthSnapshot;
   commitments?: import('./commitments.js').CommitmentSnapshot;
@@ -254,47 +259,6 @@ export interface PlanningBackup {
     categories: Map<string, string>,
     accounts?: Map<string, string>,
   ): Promise<void>;
-}
-
-export const GOALS_READS = Symbol('GOALS_READS');
-export interface GoalsReads {
-  summary(): Promise<{
-    goals: {
-      id: string;
-      name: string;
-      target: number;
-      allocated: number;
-      remaining: number;
-      deadline: string | null;
-      underfunded: boolean;
-      status: string;
-    }[];
-    accounts: { accountId: string; allocated: number; free: number; deficit: number }[];
-    allocated: number;
-  }>;
-}
-
-export interface GoalBackup {
-  goals: {
-    id: string;
-    name: string;
-    target: number;
-    deadline: string | null;
-    priority: number;
-    status: string;
-    allocations: {
-      id: string;
-      accountId: string;
-      delta: number;
-      reverseOfId: string | null;
-      createdAt: string;
-    }[];
-  }[];
-}
-export const GOALS_BACKUP = Symbol('GOALS_BACKUP');
-export interface GoalsBackup {
-  exportManaged(): Promise<GoalBackup>;
-  restoreManaged(data: GoalBackup, accounts: Map<string, string>): Promise<void>;
 }
 
 export const PLANNING_READS = Symbol('PLANNING_READS');

@@ -4,7 +4,7 @@ import { ArrowUpRight } from 'lucide-react';
 import type { Account } from '../../../shared/api/resources';
 import { money } from '../../../shared/formatting/money';
 import { ActionMenu } from '../../../shared/ui/action-menu';
-import { accountOptionIcons } from '../../../shared/branding/account-icons';
+import { AccountMark } from '../../../shared/branding/account-mark';
 import { Tooltip } from '../../../shared/ui/tooltip';
 import { BalanceReference } from '../../../shared/ui/balance-reference';
 
@@ -39,9 +39,7 @@ export function AccountRecord({
   return (
     <article className="panel account-record">
       <div className="account-record-main">
-        <span className="bank-icon large" aria-hidden="true">
-          <img src={accountOptionIcons([a])[a.id]} alt="" width={24} height={24} />
-        </span>
+        <AccountMark account={a} />
         <div className="account-record-identity">
           <h2>
             <Link to={`/accounts/${a.id}`}>{a.name}</Link>

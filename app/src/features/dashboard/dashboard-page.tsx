@@ -7,7 +7,7 @@ import {
   Plus,
   CalendarDays,
   CreditCard,
-  Target,
+  PiggyBank,
   ChevronDown,
   Wallet,
   Scale,
@@ -164,7 +164,7 @@ export function DashboardPage() {
             { to: '/transactions?new=1&type=transfer', label: 'Transferir', Icon: ArrowLeftRight },
             { to: `/planning?month=${month}`, label: 'Planejar', Icon: CalendarDays },
             { to: '/cards', label: 'Cartões', Icon: CreditCard },
-            { to: '/goals', label: 'Metas', Icon: Target },
+            { to: '/accounts?scope=reserve', label: 'Reservas', Icon: PiggyBank },
           ].map(({ to, label, Icon }) => (
             <Link key={label} className="quick-action" to={to}>
               <span className="soft-btn">

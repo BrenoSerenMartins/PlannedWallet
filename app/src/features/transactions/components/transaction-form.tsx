@@ -19,11 +19,13 @@ export function TransactionForm({
   accounts,
   categories,
   entry,
+  initialAccountId,
   onSaved,
 }: {
   accounts: Account[];
   categories: Category[];
   entry?: Transaction;
+  initialAccountId?: string;
   onSaved: () => void;
 }) {
   const write = useFinanceWrite();
@@ -49,7 +51,9 @@ export function TransactionForm({
     !entry.managedKind &&
     !entry.balanceAdjustment &&
     !entry.refundOfId;
-  const [account, setAccount] = useState(entry?.accountId ?? accounts[0]?.id ?? '');
+  const [account, setAccount] = useState(
+    entry?.accountId ?? initialAccountId ?? accounts[0]?.id ?? '',
+  );
   const selectedAccount = accounts.find((a) => a.id === account);
   const [destination, setDestination] = useState('');
   const [description, setDescription] = useState(entry?.description ?? '');

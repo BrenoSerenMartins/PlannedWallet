@@ -437,3 +437,8 @@ A estimativa do ano de compras parceladas, sozinha, não impede a confirmação 
 Na fila de extratos, conciliações com vínculo exato e linhas já registradas ou ignoradas pelo conciliador não exigem revisão por si só. Diferenças de saldo inicial em contas com base conhecida, vínculos ambíguos, movimentos sem classificação e pagamentos de cartão sem vínculo mantêm a revisão. O motivo aparece no resultado do lote e no Histórico.
 
 Ao cadastrar um cartão, o app cria um registro com o nome dele em Pessoas e empresas. A tela também permite vincular um registro existente a um cartão. No modo automático, um débito identificado por esse vínculo pode quitar a fatura quando corresponde a um único saldo pendente do mesmo mês e valor. Quando não há uma correspondência única, o Histórico informa que é preciso vincular o pagamento na revisão.
+
+
+### Cofrinhos vinculados à conta
+
+O extrato continua entrando pela conta bancária. O Mercado Pago permite sugerir o cofrinho pelo nome inequívoco ou por uma descrição específica confirmada naquela conta. Descrições genéricas pedem destino na revisão, com a opção de manter o movimento neutro. Outros bancos permitem indicar um cofrinho em transferências na revisão. Ao confirmar, a contraparte do cofrinho entra na mesma transferência e no mesmo lote, com efeito neutro nos totais de receitas e despesas. Estornar o lote reverte as duas pontas. O saldo informado para o fechamento de uma data usa o histórico de referências e os totais diários para recalcular os movimentos anteriores sem contá-los duas vezes.

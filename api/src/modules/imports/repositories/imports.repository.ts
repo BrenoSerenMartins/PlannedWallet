@@ -238,6 +238,7 @@ export class ImportsRepository {
         refund_of_id: item.refundOfId ?? null,
         classification_intent: {
           categoryChoiceExplicit: item.categoryChoiceExplicit,
+          pocketId: item.pocketId,
           cardId: item.cardId,
           cardBillMonth: item.cardBillMonth,
           counterpartyId: item.counterpartyId,
@@ -303,6 +304,7 @@ export class ImportsRepository {
       transactionType: string;
       categoryChoiceExplicit?: boolean;
       categoryId?: string | null;
+      pocketId?: string | null;
       cardId?: string | null;
       cardBillMonth?: string | null;
       linkedTransactionId?: string | null;
@@ -324,6 +326,7 @@ export class ImportsRepository {
         input.refundOfId ?? null,
         JSON.stringify({
           categoryChoiceExplicit: input.categoryChoiceExplicit,
+          pocketId: input.pocketId,
           cardId: input.cardId ?? null,
           cardBillMonth: input.cardBillMonth ?? null,
           counterpartyId: input.counterpartyId,

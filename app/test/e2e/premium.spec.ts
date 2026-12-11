@@ -161,28 +161,6 @@ async function fixture(page: Page, theme = 'dark') {
         overdueIncome: 0,
         overdueExpense: 0,
       };
-    else if (path === '/v1/goals')
-      data = {
-        allocated: 120000,
-        accounts: [],
-        goals: [
-          {
-            id: 'goal',
-            name: 'Minha próxima viagem',
-            target: 500000,
-            allocated: 120000,
-            remaining: 380000,
-            progress: 24,
-            deadline: '2027-07-01',
-            priority: 2,
-            status: 'active',
-            version: 1,
-            underfunded: false,
-            monthlyPace: 50000,
-            allocations: [],
-          },
-        ],
-      };
     else if (path.startsWith('/v1/alerts'))
       data = {
         preferences: {
@@ -240,7 +218,7 @@ for (const width of [320, 390, 768, 1440])
       await page.goto('/analytics?month=2026-11');
       await expect(page.getByRole('heading', { name: 'Métricas', exact: true })).toBeVisible();
       await expect(page.getByText('Distribuição dos gastos', { exact: true })).toBeVisible();
-      await expect(page.getByText('Minha próxima viagem', { exact: true })).toBeVisible();
+      await expect(page.getByText('Suas próximas conquistas', { exact: true })).toHaveCount(0);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
         true,
       );
@@ -264,13 +242,7 @@ test('quick transfer opens the existing transfer flow and menus retain all desti
   );
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Abrir mais funções', exact: true }).click();
-  for (const name of [
-    'Contas',
-    'Planejamento',
-    'Cartões e faturas',
-    'Metas e reservas',
-    'Revisão assistida',
-  ])
+  for (const name of ['Contas', 'Planejamento', 'Cartões e faturas', 'Revisão assistida'])
     await expect(
       page
         .getByRole('navigation', { name: 'Mais funções' })

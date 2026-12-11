@@ -65,7 +65,28 @@ export class AccountsService implements AccountReads {
         'Use Alelo com o tipo Alimentação ou Refeição, em contas separadas.',
       );
   }
-  async create(input: UpdateAccountDto) {
+  rememberPocketAlias(id: string, alias: string) {
+    return this.repository.rememberPocketAlias(id, alias);
+  }
+  async createPocket(parentAccountId: string, name: string) {
+    if (!name.trim()) throw new UnprocessableEntityException('Informe o nome do cofrinho.');
+    const parent = await this.find(parentAccountId, true);
+    if (parent.archived || !['checking', 'savings'].includes(parent.type))
+      throw new UnprocessableEntityException('Escolha uma conta bancária ativa.');
+    if (
+      (await this.list()).some(
+        (entry) =>
+          !entry.archived &&
+          entry.parentAccountId === parent.id &&
+          entry.name.toLowerCase() === name.trim().toLowerCase(),
+      )
+    )
+      throw new ConflictException('Já existe um cofrinho com esse nome nesta conta.');
+    return this.create({ name, institution: parent.institution, type: 'reserve', parentAccountId });
+  }
+  async create(
+    input: UpdateAccountDto & { parentAccountId?: string | null; pocketAliases?: string[] },
+  ) {
     this.validateProduct(input);
     await this.validateDefaults(input);
     const normalized = {
@@ -95,6 +116,31 @@ export class AccountsService implements AccountReads {
   }
   async update(id: string, input: UpdateAccountDto, version: string) {
     const account = await this.find(id, true);
+    if (
+      account.parentAccountId &&
+      (account.type !== input.type || account.institution !== input.institution)
+    )
+      throw new ConflictException(
+        'A instituição e o tipo do cofrinho seguem a conta bancária vinculada.',
+      );
+    if (
+      account.parentAccountId &&
+      (await this.list()).some(
+        (item) =>
+          item.parentAccountId === account.parentAccountId &&
+          item.id !== id &&
+          !item.archived &&
+          item.name.toLowerCase() === input.name.trim().toLowerCase(),
+      )
+    )
+      throw new ConflictException('Já existe um cofrinho com esse nome nesta conta.');
+    if (
+      (account.type !== input.type || account.institution !== input.institution) &&
+      (await this.list()).some((item) => item.parentAccountId === id)
+    )
+      throw new ConflictException(
+        'A instituição e o tipo da conta devem ser preservados enquanto houver cofrinhos vinculados.',
+      );
     if (['credit_card', 'investment'].includes(account.type))
       throw new ConflictException(
         'Use o módulo de cartões ou investimentos para alterar esta posição.',

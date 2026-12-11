@@ -287,7 +287,6 @@
     :is(
       .imports-page:not(.imports-review-page) > .page-header h1,
       .workspace-route-title,
-      .goals-page > .page-header h1,
       .recognition-page > .page-header h1,
       .counterparties-page > h1,
       .categories-page > h1,
@@ -305,11 +304,7 @@
     white-space: nowrap;
   }
 
-  :root[data-ui='bento']
-    body
-    .page-content
-    :is(.imports-page, .goals-page, .recognition-page)
-    > .page-header {
+  :root[data-ui='bento'] body .page-content :is(.imports-page, .recognition-page) > .page-header {
     margin-block: 0 8px;
   }
 

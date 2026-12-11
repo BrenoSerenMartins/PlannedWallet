@@ -142,6 +142,8 @@ export class AccountsRepository {
           defaultExpenseCategoryId: r.default_expense_category_id ?? null,
           balanceBasis: await this.readBasis(r.id, r.balance_basis),
           benefitCreditMonth: r.benefit_credit_month ?? 'received',
+          parentAccountId: r.parent_account_id ?? null,
+          pocketAliases: r.pocket_aliases ?? [],
           id: r.id,
           name: r.name,
           institution: r.institution,
@@ -259,10 +261,20 @@ export class AccountsRepository {
       [this.db.userId, id],
     );
   }
-  async create(input: CreateAccountDto) {
+  async rememberPocketAlias(id: string, alias: string) {
+    await this.db.query(
+      `UPDATE wallet.financial_accounts SET pocket_aliases=array_append(pocket_aliases,$2)
+       WHERE id=$1 AND parent_account_id IS NOT NULL AND cardinality(pocket_aliases)<250 AND NOT ($2=ANY(pocket_aliases))`,
+      [id, alias],
+    );
+  }
+
+  async create(
+    input: CreateAccountDto & { parentAccountId?: string | null; pocketAliases?: string[] },
+  ) {
     const id = randomUUID();
     await this.db.query(
-      'INSERT INTO wallet.financial_accounts(id,user_id,name,institution,type,opening_balance_minor,opening_date,balance_basis,benefit_credit_month) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)',
+      'INSERT INTO wallet.financial_accounts(id,user_id,name,institution,type,opening_balance_minor,opening_date,balance_basis,benefit_credit_month,parent_account_id,pocket_aliases) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)',
       [
         id,
         this.db.userId,
@@ -273,6 +285,8 @@ export class AccountsRepository {
         input.openingDate,
         JSON.stringify({ kind: input.openingBalance ? 'legacy' : 'unknown' }),
         input.benefitCreditMonth ?? 'received',
+        input.parentAccountId ?? null,
+        input.pocketAliases ?? [],
       ],
     );
     return id;

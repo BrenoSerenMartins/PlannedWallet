@@ -282,7 +282,6 @@ describe('Monthly planning financial invariants', () => {
     expect((await db.forUser(db.other, () => accounts.list())).length).toBe(count);
     const legacy = {
       ...backup,
-      goals: undefined,
       categoryGroups: undefined,
       commitments: undefined,
       cards: undefined,

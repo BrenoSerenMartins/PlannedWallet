@@ -236,7 +236,6 @@ const alerts: Schema['AlertsSummaryDto'] = {
     budgets: true,
     budgetEarly: false,
     negativeBalance: true,
-    goals: true,
   },
   items: [
     {
@@ -495,7 +494,6 @@ export function demoRequest(path: string, options: RequestInit) {
       overdueExpense: 0,
       cardBills: [],
     };
-  if (method === 'GET' && ['goals', 'counterparties'].includes(resource))
-    return resource === 'goals' ? { goals: [], accounts: [], allocated: 0 } : [];
+  if (method === 'GET' && resource === 'counterparties') return [];
   return unsupported();
 }

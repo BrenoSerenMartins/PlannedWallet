@@ -1,4 +1,3 @@
-import { validateGoalsBackup } from './validate-goals-backup.js';
 import { validateManagedBackup } from './validate-managed-backup.js';
 import { validateCommitmentsBackup } from './validate-commitments-backup.js';
 import { validateBalanceBackup } from './validate-balance-backup.js';
@@ -39,9 +38,28 @@ export function validateBackup(raw: unknown): BackupPayload {
     if (ids.has(id)) fail();
     ids.add(id);
   };
+  const accountsById = new Map(b.accounts.map((account) => [account?.id, account]));
   for (const a of b.accounts) {
     if (!a || typeof a !== 'object') fail();
     unique(a.id);
+    if (a.parentAccountId != null) {
+      const parent = accountsById.get(a.parentAccountId);
+      if (
+        !parent ||
+        parent.parentAccountId ||
+        a.type !== 'reserve' ||
+        !['checking', 'savings'].includes(parent.type) ||
+        parent.institution !== a.institution
+      )
+        fail();
+    }
+    if (
+      a.pocketAliases !== undefined &&
+      (!Array.isArray(a.pocketAliases) ||
+        a.pocketAliases.length > 250 ||
+        a.pocketAliases.some((alias) => !text(alias, 500)))
+    )
+      fail();
     if (
       !text(a.name, 100) ||
       !text(a.institution, 80) ||
@@ -253,12 +271,13 @@ export function validateBackup(raw: unknown): BackupPayload {
         if (b.version < 13 || !b.categories.some((c) => c.id === id && c.type === type)) fail();
       }
     }
-  validateGoalsBackup(b, unique);
   validateBalanceBackup(b, unique);
   const commitments = validateCommitmentsBackup(b, unique);
   validateManagedBackup({ ...b, commitments: b.version >= 8 ? commitments : undefined }, unique);
+  const cleaned = { ...b } as BackupPayload & { goals?: unknown };
+  delete cleaned.goals;
   return {
-    ...b,
+    ...cleaned,
     categoryGroups,
     commitments: b.version >= 8 ? commitments : undefined,
     monthlyPlans:

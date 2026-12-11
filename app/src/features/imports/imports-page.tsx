@@ -321,6 +321,7 @@ export function ImportsPage() {
       if (result.kind === 'account_statement') {
         const compatible = (accounts.data ?? []).filter(
           (item) =>
+            !item.parentAccountId &&
             item.institution === result.institution &&
             (result.institution !== 'alelo' || item.type === 'benefit_food'),
         );
@@ -943,6 +944,7 @@ export function ImportsPage() {
                                 {accounts.data
                                   ?.filter(
                                     (item) =>
+                                      !item.parentAccountId &&
                                       item.institution === detected.institution &&
                                       (detected.institution !== 'alelo' ||
                                         item.type === 'benefit_food'),

@@ -1,0 +1,41 @@
+.account-mark {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  inline-size: 42px;
+  block-size: 42px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-soft);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 750;
+  letter-spacing: -0.03em;
+}
+.account-mark img {
+  display: block;
+  max-inline-size: 75%;
+  max-block-size: 65%;
+  object-fit: contain;
+}
+.account-mark[data-institution='mercado_pago']:not([data-type='reserve']) {
+  background: #092844;
+  color: #a6e5ff;
+}
+.account-mark[data-institution='banco_do_brasil']:not([data-type='reserve']) {
+  background: #363117;
+  color: #f9e477;
+}
+.account-mark[data-institution='alelo']:not([data-type='reserve']) {
+  background: #13362c;
+  color: #9af1bd;
+}
+.account-mark[data-type='reserve'] {
+  background: var(--gold-muted);
+  color: var(--gold-primary);
+}
+@media (max-width: 600px) {
+  .account-mark {
+    inline-size: 36px;
+    block-size: 36px;
+  }
+}

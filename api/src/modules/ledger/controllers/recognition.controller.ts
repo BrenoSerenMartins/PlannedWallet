@@ -17,6 +17,7 @@ import { requireUuid } from '../../../core/rest/index.js';
 import { RecognitionService } from '../services/recognition.service.js';
 import {
   RecognitionSelectionDto,
+  RecognitionPreviewInputDto,
   RecognitionQueueDto,
   RecognitionPreviewDto,
 } from '../dto/recognition.dto.js';
@@ -33,11 +34,13 @@ export class RecognitionController {
     return this.db.forUser(r.identity.id, () => this.service.queue(), true);
   }
   @Post('preview')
-  @ApiBody({ type: RecognitionSelectionDto })
+  @ApiBody({ type: RecognitionPreviewInputDto })
   @ApiOkResponse({ type: RecognitionPreviewDto })
   async preview(@Req() r: AuthenticatedRequest, @Body() body: unknown) {
-    const input = await validateInput(RecognitionSelectionDto, body);
-    return this.db.forUser(r.identity.id, () => this.service.preview(input.signatures));
+    const input = await validateInput(RecognitionPreviewInputDto, body);
+    return this.db.forUser(r.identity.id, () =>
+      this.service.preview(input.signatures, input.categoryOverrides ?? []),
+    );
   }
   @Post('reject') @ApiBody({ type: RecognitionSelectionDto }) async reject(
     @Req() r: AuthenticatedRequest,

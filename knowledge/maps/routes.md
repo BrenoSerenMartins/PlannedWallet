@@ -16,11 +16,14 @@ The pilot implements the routes below, published in `api/openapi.json`. Generate
 | `/cards` | Cards, purchases, bills and payments |
 | `/wealth` | Investments, assets/debts and position history |
 | `/categories` | Groups and categories |
-| `/counterparties` | Agents, confirmed aliases and rules |
+| `/counterparties` | People and businesses, confirmed aliases, category rules and linked credit cards |
+| `/recognition` | Assisted review with per-movement category changes and a batch preview |
 | `/settings?view=appearance`, `/settings?view=data`, `/settings?view=account` | Theme, device notifications, export/restore and account settings |
 | `/settings/categories` | Compatibility redirect to categories |
 
 Authenticated routes handle session loading and expiration explicitly; client routing is not an authorization boundary.
+
+The authenticated shell can open guided tours with demo data. Completion and dismissal are recorded per user and tour ID through `/tours`. An owner can also name a new space and choose its encryption setting during onboarding. The mobile browser install prompt has its own dismissal interval.
 
 The mobile dock exposes Home, Planning, Cards, Transactions and Import, followed by More. The header gear opens Settings on mobile and desktop. Import is also a primary desktop destination.
 

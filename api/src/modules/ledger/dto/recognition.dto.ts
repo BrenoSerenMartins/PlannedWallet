@@ -1,5 +1,17 @@
-import { ApiProperty } from '@nestjs/swagger';
-import { IsArray, ArrayMinSize, ArrayMaxSize, IsString, Length } from 'class-validator';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import {
+  IsArray,
+  ArrayMinSize,
+  ArrayMaxSize,
+  ArrayUnique,
+  IsObject,
+  IsOptional,
+  IsString,
+  IsUUID,
+  Length,
+  ValidateNested,
+} from 'class-validator';
+import { Type } from 'class-transformer';
 export class RecognitionSelectionDto {
   @ApiProperty({ type: [String] })
   @IsArray()
@@ -9,7 +21,25 @@ export class RecognitionSelectionDto {
   @Length(64, 64, { each: true })
   signatures!: string[];
 }
+class RecognitionCategoryOverrideDto {
+  @ApiProperty({ type: String }) @IsString() @Length(64, 64) signature!: string;
+  @ApiProperty({ type: String }) @IsUUID() categoryId!: string;
+}
+export class RecognitionPreviewInputDto extends RecognitionSelectionDto {
+  @ApiPropertyOptional({ type: [RecognitionCategoryOverrideDto] })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(100)
+  @ArrayUnique((item: RecognitionCategoryOverrideDto | null) => item?.signature)
+  @IsObject({ each: true })
+  @ValidateNested({ each: true })
+  @Type(() => RecognitionCategoryOverrideDto)
+  categoryOverrides?: RecognitionCategoryOverrideDto[];
+}
 export class RecognitionChoiceDto {
+  @ApiPropertyOptional({ type: String, nullable: true }) categoryId?: string | null;
+  @ApiPropertyOptional({ type: String, enum: ['income', 'expense'] }) transactionType?:
+    'income' | 'expense';
   @ApiProperty({ type: String }) signature!: string;
   @ApiProperty({ type: String }) transactionId!: string;
   @ApiProperty({ type: String }) description!: string;

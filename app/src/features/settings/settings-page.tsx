@@ -12,8 +12,11 @@ import { useAuth } from '../auth/auth-provider';
 import { authClient } from '../../shared/api/auth-client';
 import { Button, ThemeSwitcher } from '../../shared/ui/primitives';
 import { DataSettings } from './data-settings';
+import { PrivacySettings } from './privacy-settings';
+import { useWorkspace } from '../workspaces/workspace-provider';
 export function SettingsPage() {
   const { session } = useAuth();
+  const { active } = useWorkspace();
   const [deviceNotices, setDeviceNotices] = useState(deviceNotificationsEnabled);
   const [noticeStatus, setNoticeStatus] = useState('');
   const [params, setParams] = useSearchParams();
@@ -84,7 +87,14 @@ export function SettingsPage() {
             )}
           </>
         )}
-        {view === 'data' && <DataSettings />}
+        {view === 'data' && (
+          <>
+            <DataSettings />
+            {active && (!active.role || active.role === 'owner') && (
+              <PrivacySettings key={active.id} workspaceId={active.id} />
+            )}
+          </>
+        )}
         {view === 'account' && (
           <section className="panel settings-panel">
             <div className="section-heading">

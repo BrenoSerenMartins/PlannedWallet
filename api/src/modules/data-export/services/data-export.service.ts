@@ -6,6 +6,7 @@ import {
   CARDS_BACKUP,
   WEALTH_BACKUP,
   type ManagedBackup,
+  type CardsBackup,
   type CardsSnapshot,
   type WealthSnapshot,
   COMMITMENTS_BACKUP,
@@ -40,7 +41,7 @@ export class DataExportService {
     @Inject(COUNTERPARTY_RULES) private readonly counterparties: CounterpartyRules,
     @Inject(ACCOUNT_BALANCE_BASIS) private readonly balanceBasis: AccountBalanceBasis,
     @Optional() @Inject(COMMITMENTS_BACKUP) private readonly commitments?: CommitmentsBackup,
-    @Optional() @Inject(CARDS_BACKUP) private readonly cards?: ManagedBackup<CardsSnapshot>,
+    @Optional() @Inject(CARDS_BACKUP) private readonly cards?: CardsBackup<CardsSnapshot>,
     @Optional() @Inject(WEALTH_BACKUP) private readonly wealth?: ManagedBackup<WealthSnapshot>,
     @Optional() @Inject(GOALS_BACKUP) private readonly goals?: GoalsBackup,
   ) {}
@@ -205,7 +206,17 @@ export class DataExportService {
       )
         throw new Error('Managed restore is unavailable.');
       if (payload.cards)
-        await this.cards?.restoreManaged(payload.cards, accounts, categories, transactionIds);
+        await this.cards?.restoreManaged(
+          payload.cards,
+          accounts,
+          categories,
+          transactionIds,
+          (payload.counterparties?.agents ?? []).flatMap((agent) =>
+            agent.paymentCardId
+              ? [{ counterpartyId: identities.agents.get(agent.id)!, cardId: agent.paymentCardId }]
+              : [],
+          ),
+        );
       if (payload.wealth)
         await this.wealth?.restoreManaged(payload.wealth, accounts, categories, transactionIds);
       if (payload.goals?.goals.length && !this.goals)

@@ -84,6 +84,11 @@ async function fixture(page: Page, theme = 'dark') {
       unclassifiedOutflow: 0,
     };
     if (path === '/v1/workspaces') data = [space];
+    else if (path === '/v1/tours')
+      data = [
+        { tourId: 'welcome-v1', outcome: 'completed' },
+        { tourId: 'planning-v1', outcome: 'completed' },
+      ];
     else if (path === '/v1/accounts') data = [account];
     else if (path === '/v1/transactions') data = { items: entries, nextCursor: null };
     else if (path === '/v1/dashboard')
@@ -271,4 +276,28 @@ test('quick transfer opens the existing transfer flow and menus retain all desti
         .getByRole('navigation', { name: 'Mais funções' })
         .getByRole('link', { name, exact: true }),
     ).toBeVisible();
+});
+
+test('mobile installation reminder waits seven days and stays hidden in standalone mode', async ({
+  page,
+}) => {
+  await fixture(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'userAgent', { value: 'Android' });
+  });
+  await page.goto('/');
+  const install = page.getByRole('dialog', { name: 'Instalar o PlannedWallet' });
+  await expect(install).toBeVisible();
+  await install.getByRole('button', { name: 'Agora não' }).click();
+  await page.reload();
+  await expect(page.getByRole('region', { name: 'Saldos atuais' })).toBeVisible();
+  await expect(install).not.toBeVisible();
+  await page.evaluate(() => localStorage.setItem('plannedwallet:install-reminder-after', '1'));
+  await page.reload();
+  await expect(install).toBeVisible();
+  await page.addInitScript(() => Object.defineProperty(navigator, 'standalone', { value: true }));
+  await page.reload();
+  await expect(page.getByRole('region', { name: 'Saldos atuais' })).toBeVisible();
+  await expect(install).not.toBeVisible();
 });

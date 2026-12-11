@@ -186,6 +186,18 @@ export class CardsRepository {
       version: r.version,
     });
   }
+  async registerPaymentCounterparty(cardId: string, name: string) {
+    await this.db.query(
+      'INSERT INTO wallet.counterparties(user_id,name,payment_card_id) VALUES($1,$2,$3)',
+      [this.db.userId, name, cardId],
+    );
+  }
+  async restorePaymentCounterparty(counterpartyId: string, cardId: string) {
+    await this.db.query('UPDATE wallet.counterparties SET payment_card_id=$2 WHERE id=$1', [
+      counterpartyId,
+      cardId,
+    ]);
+  }
   saveBill(r: CreditCardBill) {
     return this.insert('credit_card_bills', {
       id: r.id,

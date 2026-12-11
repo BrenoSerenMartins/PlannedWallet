@@ -216,13 +216,6 @@
     font-size: 19px;
     line-height: 1.35;
   }
-  body .page-content .cards-page .card-bill-stats > div {
-    padding: 14px 8px;
-  }
-  body .page-content .cards-page .card-bill-stats strong {
-    font-size: clamp(23px, 6vw, 30px);
-    overflow-wrap: anywhere;
-  }
   body .page-content .cards-page .finance-month-navigation {
     max-width: 100%;
     gap: 0;

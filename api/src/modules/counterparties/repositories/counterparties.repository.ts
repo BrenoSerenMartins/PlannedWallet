@@ -13,7 +13,7 @@ export class CounterpartiesRepository {
   constructor(@Inject(DatabaseService) private readonly db: DatabaseService) {}
   async agents() {
     return this.db.query<CounterpartyRecord>(
-      'SELECT id,name,enabled,version FROM wallet.counterparties WHERE user_id=$1 ORDER BY name,id',
+      'SELECT id,name,enabled,version,payment_card_id AS "paymentCardId" FROM wallet.counterparties WHERE user_id=$1 ORDER BY name,id',
       [this.db.userId],
     );
   }
@@ -41,6 +41,18 @@ export class CounterpartiesRepository {
       'UPDATE wallet.counterparties SET name=$3,enabled=$4,version=version+1 WHERE user_id=$1 AND id=$2 AND version=$5 RETURNING id',
       [this.db.userId, id, name, enabled, version],
     );
+  }
+  async setPaymentCard(id: string, cardId: string | null) {
+    const [row] = await this.db.query(
+      `UPDATE wallet.counterparties SET payment_card_id=$2,version=version+1
+       WHERE id=$1 AND workspace_id=wallet.current_workspace_id()
+         AND ($2::uuid IS NULL OR EXISTS (
+           SELECT 1 FROM wallet.credit_cards WHERE id=$2 AND workspace_id=wallet.current_workspace_id()
+             AND NOT archived
+         )) RETURNING id`,
+      [id, cardId],
+    );
+    return row;
   }
   async identify(
     accountId: string,

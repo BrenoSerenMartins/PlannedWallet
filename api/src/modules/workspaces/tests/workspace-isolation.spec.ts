@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { TestDatabase } from '../../../../test/database-harness.js';
 import { WorkspacesService } from '../services/workspaces.service.js';
 import { WorkspacesRepository } from '../repositories/workspaces.repository.js';
+import { ToursRepository } from '../repositories/tours.repository.js';
 import { AccountsService } from '../../accounts/services/accounts.service.js';
 import { AccountsRepository } from '../../accounts/repositories/accounts.repository.js';
 import { CategoriesService } from '../../categories/services/categories.service.js';
@@ -11,6 +12,7 @@ import { CategoriesRepository } from '../../categories/repositories/categories.r
 import { IdempotencyService } from '../../ledger/services/idempotency.service.js';
 const db = new TestDatabase();
 const spaces = new WorkspacesService(new WorkspacesRepository(db.service));
+const tours = new ToursRepository(db.service);
 const accounts = new AccountsService(new AccountsRepository(db.service));
 const categories = new CategoriesService(new CategoriesRepository(db.service));
 const receipts = new IdempotencyService(db.service);
@@ -46,6 +48,22 @@ beforeAll(async () => {
 });
 afterAll(() => db.close());
 describe('Private workspace boundary', () => {
+  it('records tour outcomes per user and tour without overwriting a previous dismissal', async () => {
+    await db.forUser(db.user, () => tours.record(['welcome-v1'], 'skipped'), false, null);
+    await db.forUser(
+      db.user,
+      () => tours.record(['welcome-v1', 'planning-v1'], 'completed'),
+      false,
+      null,
+    );
+    await expect(db.forUser(db.user, () => tours.list(), true, null)).resolves.toEqual(
+      expect.arrayContaining([
+        { tourId: 'welcome-v1', outcome: 'skipped' },
+        { tourId: 'planning-v1', outcome: 'completed' },
+      ]),
+    );
+    await expect(db.forUser(db.other, () => tours.list(), true, null)).resolves.toEqual([]);
+  });
   it('creates one default space and lists only spaces owned by the user', async () => {
     expect(await db.forUser(db.user, () => spaces.list(), false, null)).toHaveLength(2);
     expect(await db.forUser(db.user, () => spaces.list(), false, null)).toHaveLength(2);
@@ -59,6 +77,21 @@ describe('Private workspace boundary', () => {
     expect((await db.forUser(db.user, () => accounts.list(), false, personal))[0].balance).toBe(
       10000,
     );
+  });
+  it('marks the first default workspace for onboarding and completes it only once', async () => {
+    const actor = randomUUID();
+    await db.engine.query('INSERT INTO auth.users(id) VALUES($1)', [actor]);
+    const [first] = await db.forUser(actor, () => spaces.list(), false, null);
+    expect(first.onboardingPending).toBe(true);
+    await expect(
+      db.forUser(actor, () => spaces.completeOnboarding(first.id, 'Minha casa'), false, first.id),
+    ).resolves.toMatchObject({
+      completed: true,
+      workspace: { name: 'Minha casa', onboardingPending: false },
+    });
+    await expect(
+      db.forUser(actor, () => spaces.completeOnboarding(first.id, 'Outro nome'), false, first.id),
+    ).resolves.toMatchObject({ completed: false, workspace: { name: 'Minha casa' } });
   });
   it('rejects selecting another user workspace and requires an explicit selection', async () => {
     await expect(db.forUser(db.other, () => accounts.list(), false, personal)).rejects.toThrow(

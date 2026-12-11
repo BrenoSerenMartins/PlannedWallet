@@ -29,4 +29,14 @@ Os handlers registrados com `onTransactionAction` rodam antes do commit. Uma fal
 
 O `FinancialCryptoModule` executa lotes de conversão reversível. O serviço `FinancialCryptoJobs` permite ao proprietário agendar, consultar ou retomar uma falha. A política de gravação muda ao agendar. A rotina periódica `runMigrationCron` roda na API a cada cinco segundos, retoma estados pendentes após reinício, limita cada entidade a 50 registros por lote e confirma o progresso junto com os dados convertidos. Um lote interrompido é revertido. O contador mede registros convertidos pelo job. Novas gravações já no formato de destino ficam fora do contador.
 
-O job reabre migrações de espaços já protegidos quando ainda falta converter os valores dos lançamentos. Ele cobre recibos, prévias de restauração, registros de revisão assistida, lançamentos, totais diários e os valores patrimoniais, de investimento, de metas, de planejamento, de compromissos de cartões e os saldos e itens de extratos descritos acima. A conclusão verifica essa cobertura. A ativação pelo usuário em Ajustes depende da integração dos demais dados financeiros.
+O job reabre migrações de espaços já protegidos quando ainda falta converter os valores dos lançamentos. Ele cobre recibos, prévias de restauração, registros de revisão assistida, lançamentos, totais diários e os valores patrimoniais, de investimento, de metas, de planejamento, de compromissos de cartões e os saldos e itens de extratos descritos acima. A conclusão verifica essa cobertura.
+
+## Configuração inicial
+
+O primeiro espaço pessoal criado para uma conta nova entra com o tour pendente. O tour pode ser pulado, o que conclui a configuração com os padrões do espaço. Ao concluir com a proteção marcada, o backend atualiza o nome, marca o tour como concluído e agenda a criptografia na mesma transação. A política das novas gravações muda nessa transação e o worker converte o que já existir em segundo plano. Espaços existentes preservam sua configuração e o proprietário pode consultar ou alterar a proteção em Ajustes → Dados. A seção mostra conversão em andamento e permite retomar uma falha.
+
+O tour usa exemplos fictícios locais para importações, extrato, categorias, cartões, notificações e planejamento. Uma demonstração de planejamento pode ser reaberta pelo menu de ações do mês. Pular o tour preserva as configurações padrão.
+
+O histórico de tours é pessoal e sincronizado pelo servidor, com um registro por usuário e identificador de tour. O registro distingue `completed` de `skipped` e preserva o primeiro desfecho ao receber uma repetição. Contas já existentes também recebem o tour de boas-vindas, sem a etapa de configuração do espaço. O guia inicial já inclui o de planejamento e registra os dois identificadores ao concluir ou pular. Para mostrar um guia novo automaticamente, adicione um identificador e seu componente à seleção de tours pendentes. O acesso manual ao guia de planejamento continua disponível.
+
+No navegador do celular, o lembrete de instalação aparece antes dos tours automáticos. Dispensar adia o aviso por sete dias no mesmo navegador. O modo instalado oculta o aviso.

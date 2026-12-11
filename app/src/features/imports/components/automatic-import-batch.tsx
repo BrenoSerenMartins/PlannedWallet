@@ -24,14 +24,16 @@ export function AutomaticImportBatch({
   batch,
   onSelect,
   onReview,
+  onUnlock,
 }: {
   batch: ReturnType<typeof useAutomaticImportBatch>;
   onSelect: (password: string, cpf: string) => void;
   onReview: (row: AutomaticImportRow) => void;
+  onUnlock: (row: AutomaticImportRow) => void;
 }) {
   const [password, setPassword] = useState('');
   const [cpf, setCpf] = useState('');
-  const protectedBatch = batch.rows.some((row) => needsPdfPassword(row.message));
+  const protectedBatch = batch.rows.some((row) => !row.jobId && needsPdfPassword(row.message));
   const processed = batch.rows.filter(
     (row) => !['queued', 'analyzing', 'ready', 'importing'].includes(row.status),
   ).length;
@@ -92,7 +94,9 @@ export function AutomaticImportBatch({
             disabled={batch.busy || (!password && !cpf)}
             onClick={() => {
               void batch.analyze(
-                batch.rows.map((row) => row.file),
+                batch.rows
+                  .filter((row) => !row.jobId && needsPdfPassword(row.message))
+                  .map((row) => row.file),
                 password,
                 cpf,
               );
@@ -146,7 +150,11 @@ export function AutomaticImportBatch({
         {batch.rows.map((row) => (
           <li key={row.id}>
             <strong>{row.file.name}</strong>
-            <span>{states[row.status]}</span>
+            <span>
+              {row.status === 'error' && needsPdfPassword(row.message)
+                ? 'Aguardando senha'
+                : states[row.status]}
+            </span>
             {row.detected && (
               <p className="automatic-import-bank">
                 {row.detected.kind === 'card_invoice' &&
@@ -197,14 +205,25 @@ export function AutomaticImportBatch({
                 {row.status === 'imported' ? 'Ver importação' : 'Revisar este arquivo'}
               </Link>
             )}
-            {(row.status === 'review' || row.status === 'error') && !row.reviewUrl && (
+            {row.status === 'error' && row.jobId && needsPdfPassword(row.message) ? (
               <Button
                 className="secondary compact"
                 disabled={batch.busy}
-                onClick={() => onReview(row)}
+                onClick={() => onUnlock(row)}
               >
-                Revisar individualmente
+                Informar senha
               </Button>
+            ) : (
+              (row.status === 'review' || row.status === 'error') &&
+              !row.reviewUrl && (
+                <Button
+                  className="secondary compact"
+                  disabled={batch.busy}
+                  onClick={() => onReview(row)}
+                >
+                  Revisar individualmente
+                </Button>
+              )
             )}
           </li>
         ))}

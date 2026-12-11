@@ -35,4 +35,9 @@ export class WorkspacesService {
   create(input: CreateWorkspaceDto) {
     return this.repository.create(input);
   }
+  async completeOnboarding(id: string, name?: string) {
+    const { completed, workspace } = await this.repository.completeOnboarding(id, name);
+    if (!workspace) throw new NotFoundException('Espaço não encontrado.');
+    return { completed, workspace };
+  }
 }

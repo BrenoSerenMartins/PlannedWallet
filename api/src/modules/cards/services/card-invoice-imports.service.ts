@@ -157,6 +157,21 @@ export class CardInvoiceImportsService {
       .map((card) => ({ id: card.id, name: card.name }));
   }
 
+  async paymentTargets() {
+    const { cards } = await this.cardService.summary();
+    return cards
+      .filter((card) => !card.archived)
+      .flatMap((card) =>
+        card.bills
+          .filter((bill) => bill.remaining > 0)
+          .map((bill) => ({
+            cardId: card.id,
+            month: bill.month,
+            remaining: bill.remaining,
+          })),
+      );
+  }
+
   async confirm(id: string, version: string, replacesInvoiceId?: string) {
     return this.imports.runTransactionAction('card_invoice_import_confirmed', async () => {
       const invoice = await this.imports.get(id, true);

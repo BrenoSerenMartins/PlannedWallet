@@ -114,6 +114,13 @@ const makeCard = async (name: string) => {
 };
 const currentCard = async (id: string) =>
   (await run(() => cards.summary())).cards.find((c) => c.id === id)!;
+it('registers the new card name as a linked payment counterparty', async () => {
+  const { card } = await makeCard('Cartão de teste do vínculo');
+  const rows = await run(() =>
+    db.service.query('SELECT name FROM wallet.counterparties WHERE payment_card_id=$1', [card.id]),
+  );
+  expect(rows).toEqual([{ name: card.name }]);
+});
 const purchase = (
   cardId: string,
   version: number,
@@ -1617,6 +1624,9 @@ it('previews recognition batches, rejects persistently, preserves money and prev
   const cat = await run(() =>
     categories.save({ name: 'Recognition category cycle', type: 'expense', color: '#f28a97' }),
   );
+  const replacement = await run(() =>
+    categories.save({ name: 'Recognition manual category', type: 'expense', color: '#f28a97' }),
+  );
   const a = await account('Recognition cycle');
   const t = await run(() =>
     ledger.create({
@@ -1639,7 +1649,13 @@ it('previews recognition batches, rejects persistently, preserves money and prev
   )!;
   expect(candidate.categoryId).toBe(cat.id);
   recognitionCrypto.onModuleInit();
-  const draft = await run(() => recognition.preview([candidate.signature]));
+  const draft = await run(() =>
+    recognition.preview(
+      [candidate.signature],
+      [{ signature: candidate.signature, categoryId: replacement.id }],
+    ),
+  );
+  expect(draft.items[0].categoryId).toBe(replacement.id);
   const before = (await run(() => accounts.find(a.id))).balance;
   await run(async () => {
     const [row] = await db.service.query(
@@ -1658,7 +1674,7 @@ it('previews recognition batches, rejects persistently, preserves money and prev
     );
   });
   await run(() => recognition.confirm(draft.id, 'recognition-cycle-confirm'));
-  expect((await run(() => ledger.find(t.id))).categoryId).toBe(cat.id);
+  expect((await run(() => ledger.find(t.id))).categoryId).toBe(replacement.id);
   expect((await run(() => accounts.find(a.id))).balance).toBe(before);
   const change = (await run(() => recognition.changes())).find((c) => c.transactionId === t.id)!;
   await run(async () => {

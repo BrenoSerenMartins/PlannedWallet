@@ -708,6 +708,22 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/v1/counterparties/{id}/payment-card': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put: operations['CounterpartiesController_paymentCard'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/v1/counterparties/{id}/identifiers': {
     parameters: {
       query?: never;
@@ -1812,6 +1828,38 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/v1/workspaces/{id}/onboarding': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['WorkspacesController_completeOnboarding'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/workspaces/{id}/privacy': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['WorkspacesController_privacy'];
+    put: operations['WorkspacesController_changePrivacy'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/v1/workspaces/{id}/members': {
     parameters: {
       query?: never;
@@ -1886,6 +1934,22 @@ export interface paths {
     get?: never;
     put?: never;
     post: operations['SharingController_accept'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/tours': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['ToursController_list'];
+    put: operations['ToursController_record'];
+    post?: never;
     delete?: never;
     options?: never;
     head?: never;
@@ -2378,6 +2442,7 @@ export interface components {
       version: number;
     };
     CounterpartyResourceDto: {
+      paymentCardId?: string | null;
       id: string;
       name: string;
       enabled: boolean;
@@ -2399,6 +2464,9 @@ export interface components {
       name: string;
       /** @enum {string} */
       reason: 'name' | 'abbreviation' | 'similar_description';
+    };
+    CounterpartyPaymentCardDto: {
+      cardId: string | null;
     };
     CounterpartyIdentifierDto: {
       accountId: string;
@@ -2639,6 +2707,9 @@ export interface components {
       description: string;
     };
     RecognitionChoiceDto: {
+      categoryId?: string | null;
+      /** @enum {string} */
+      transactionType?: 'income' | 'expense';
       signature: string;
       transactionId: string;
       description: string;
@@ -2655,12 +2726,20 @@ export interface components {
       items: components['schemas']['RecognitionChoiceDto'][];
       scanned: number;
     };
-    RecognitionSelectionDto: {
+    RecognitionCategoryOverrideDto: {
+      signature: string;
+      categoryId: string;
+    };
+    RecognitionPreviewInputDto: {
       signatures: string[];
+      categoryOverrides?: components['schemas']['RecognitionCategoryOverrideDto'][];
     };
     RecognitionPreviewDto: {
       id: string;
       items: components['schemas']['RecognitionChoiceDto'][];
+    };
+    RecognitionSelectionDto: {
+      signatures: string[];
     };
     PlanningOpeningDto: {
       amount: number | null;
@@ -3080,6 +3159,7 @@ export interface components {
       coverage: string;
     };
     WorkspaceResourceDto: {
+      onboardingPending?: boolean;
       /** @enum {string} */
       role: 'owner' | 'editor' | 'reader';
       id: string;
@@ -3089,6 +3169,7 @@ export interface components {
       isDefault: boolean;
     };
     TrashedWorkspaceResourceDto: {
+      onboardingPending?: boolean;
       /** @enum {string} */
       role: 'owner' | 'editor' | 'reader';
       id: string;
@@ -3104,6 +3185,15 @@ export interface components {
       description: string;
       /** @enum {string} */
       color: 'emerald' | 'blue' | 'violet' | 'amber' | 'rose';
+    };
+    CompleteWorkspaceOnboardingDto: {
+      name?: string;
+      encrypted?: boolean;
+      /** @enum {string} */
+      tourOutcome?: 'completed' | 'skipped';
+    };
+    WorkspacePrivacyDto: {
+      encrypted: boolean;
     };
     MemberDto: {
       email: string | null;
@@ -3127,6 +3217,16 @@ export interface components {
     };
     AcceptInviteDto: {
       token: string;
+    };
+    TourProgressDto: {
+      tourId: string;
+      /** @enum {string} */
+      outcome: 'completed' | 'skipped';
+    };
+    RecordToursDto: {
+      tourIds: string[];
+      /** @enum {string} */
+      outcome: 'completed' | 'skipped';
     };
   };
   responses: never;
@@ -4160,6 +4260,27 @@ export interface operations {
       };
     };
   };
+  CounterpartiesController_paymentCard: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CounterpartyPaymentCardDto'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
   CounterpartiesController_link: {
     parameters: {
       query?: never;
@@ -4825,7 +4946,7 @@ export interface operations {
     };
     requestBody: {
       content: {
-        'application/json': components['schemas']['RecognitionSelectionDto'];
+        'application/json': components['schemas']['RecognitionPreviewInputDto'];
       };
     };
     responses: {
@@ -5854,6 +5975,67 @@ export interface operations {
       };
     };
   };
+  WorkspacesController_completeOnboarding: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CompleteWorkspaceOnboardingDto'];
+      };
+    };
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['WorkspaceResourceDto'];
+        };
+      };
+    };
+  };
+  WorkspacesController_privacy: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  WorkspacesController_changePrivacy: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['WorkspacePrivacyDto'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
   SharingController_members: {
     parameters: {
       query?: never;
@@ -5986,6 +6168,48 @@ export interface operations {
           [name: string]: unknown;
         };
         content?: never;
+      };
+    };
+  };
+  ToursController_list: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['TourProgressDto'][];
+        };
+      };
+    };
+  };
+  ToursController_record: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['RecordToursDto'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['TourProgressDto'][];
+        };
       };
     };
   };

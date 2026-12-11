@@ -1,5 +1,6 @@
 export abstract class ImportInvoices {
   abstract destinations(institution: string): Promise<{ id: string }[]>;
+  abstract paymentTargets(): Promise<{ cardId: string; month: string; remaining: number }[]>;
   abstract import(
     cardId: string,
     month: string,

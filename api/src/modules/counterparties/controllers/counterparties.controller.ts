@@ -9,6 +9,8 @@ import {
   Param,
   Patch,
   Post,
+  Put,
+  UnprocessableEntityException,
   Req,
   UseGuards,
 } from '@nestjs/common';
@@ -20,6 +22,7 @@ import { requireUuid } from '../../../core/rest/index.js';
 import { CounterpartiesService } from '../services/counterparties.service.js';
 import {
   CounterpartyResourceDto,
+  CounterpartyPaymentCardDto,
   CounterpartyIdentifierDto,
   CounterpartyLookupDto,
   CounterpartyCandidateDto,
@@ -28,6 +31,7 @@ import {
   ToggleRuleDto,
   CounterpartyRelationDto,
 } from '../dto/counterparty.dto.js';
+import { CounterpartiesRepository } from '../repositories/counterparties.repository.js';
 @ApiTags('Counterparties')
 @ApiBearerAuth()
 @UseGuards(AuthenticatedUserGuard)
@@ -36,6 +40,7 @@ export class CounterpartiesController {
   constructor(
     @Inject(DatabaseService) private readonly db: DatabaseService,
     @Inject(CounterpartiesService) private readonly service: CounterpartiesService,
+    @Inject(CounterpartiesRepository) private readonly repository: CounterpartiesRepository,
     @Inject(CounterpartyRulesWorkflow) private readonly rules: CounterpartyRulesWorkflow,
   ) {}
   @Get() @ApiOkResponse({ type: [CounterpartyResourceDto] }) list(@Req() r: AuthenticatedRequest) {
@@ -54,6 +59,25 @@ export class CounterpartiesController {
   async suggestions(@Req() r: AuthenticatedRequest, @Body() body: unknown) {
     const input = await validateInput(CounterpartyLookupDto, body);
     return this.db.forUser(r.identity.id, () => this.service.candidates(input), true);
+  }
+  @Put(':id/payment-card')
+  @ApiBody({ type: CounterpartyPaymentCardDto })
+  async paymentCard(
+    @Req() r: AuthenticatedRequest,
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ) {
+    const input = await validateInput(CounterpartyPaymentCardDto, body);
+    if (input.cardId === undefined)
+      throw new UnprocessableEntityException('Informe um cartão ou remova o vínculo.');
+    return this.db.forUser(r.identity.id, async () => {
+      const updated = await this.repository.setPaymentCard(requireUuid(id), input.cardId);
+      if (!updated)
+        throw new UnprocessableEntityException(
+          'Escolha um cadastro e um cartão ativo deste espaço.',
+        );
+      return updated;
+    });
   }
   @Post(':id/identifiers')
   @ApiBody({ type: CounterpartyIdentifierDto })

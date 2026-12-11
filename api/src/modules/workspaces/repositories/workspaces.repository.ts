@@ -20,8 +20,8 @@ export class WorkspacesRepository {
   async ensureDefault() {
     await this.lockOwner();
     await this.db.query(
-      `INSERT INTO wallet.workspaces(user_id,name,description,is_default)
-      SELECT $1,'Pessoal','Minhas finanças pessoais',true WHERE NOT EXISTS(SELECT 1 FROM wallet.workspaces WHERE user_id=$1)
+      `INSERT INTO wallet.workspaces(user_id,name,description,is_default,onboarding_pending)
+      SELECT $1,'Pessoal','Minhas finanças pessoais',true,true WHERE NOT EXISTS(SELECT 1 FROM wallet.workspaces WHERE user_id=$1)
       ON CONFLICT(user_id) WHERE is_default DO NOTHING`,
       [this.db.userId],
     );
@@ -75,11 +75,26 @@ export class WorkspacesRepository {
   }
   async list(): Promise<WorkspaceResourceDto[]> {
     const owned = await this.db.query(
-      'SELECT id,name,description,color,is_default AS "isDefault" FROM wallet.workspaces WHERE user_id=$1 AND deleted_at IS NULL ORDER BY is_default DESC,created_at,id',
+      'SELECT id,name,description,color,is_default AS "isDefault",onboarding_pending AS "onboardingPending" FROM wallet.workspaces WHERE user_id=$1 AND deleted_at IS NULL ORDER BY is_default DESC,created_at,id',
       [this.db.userId],
     );
     const shared = await this.db.query('SELECT * FROM wallet.shared_workspaces()');
     return [...owned.map((w) => ({ ...w, role: 'owner' })), ...shared] as WorkspaceResourceDto[];
+  }
+  async completeOnboarding(id: string, name?: string) {
+    const [updated] = await this.db.query<WorkspaceResourceDto>(
+      `UPDATE wallet.workspaces SET onboarding_pending=false,name=coalesce($3,name)
+       WHERE id=$1 AND user_id=$2 AND deleted_at IS NULL AND onboarding_pending
+       RETURNING id,name,description,color,is_default AS "isDefault",onboarding_pending AS "onboardingPending"`,
+      [id, this.db.userId, name?.trim() ?? null],
+    );
+    if (updated) return { completed: true, workspace: { ...updated, role: 'owner' as const } };
+    return {
+      completed: false,
+      workspace: (await this.list()).find(
+        (workspace) => workspace.id === id && workspace.role === 'owner',
+      ),
+    };
   }
   async create(input: CreateWorkspaceDto) {
     await this.lockOwner();

@@ -68,6 +68,22 @@ export class FinancialCryptoJobs implements OnModuleInit, OnModuleDestroy {
     );
   }
 
+  async configuration(actorId: string, workspaceId: string) {
+    return this.db.forUser(
+      actorId,
+      async () => {
+        this.db.requireOwner();
+        const [workspace] = await this.db.query<{ encrypted: boolean }>(
+          'SELECT encrypt_financial_writes AS encrypted FROM wallet.workspaces WHERE id=$1',
+          [workspaceId],
+        );
+        return { encrypted: workspace.encrypted, job: await this.readJob() };
+      },
+      true,
+      workspaceId,
+    );
+  }
+
   private async readJob() {
     const [job] = await this.db.query<MigrationJob>(
       `SELECT id,encrypted,status,converted::text,error_code AS "errorCode"

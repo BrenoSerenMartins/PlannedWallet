@@ -125,6 +125,11 @@ async function signedIn(page: Page, rememberSpace = true) {
     const path = new URL(route.request().url()).pathname;
     let data: unknown = [];
     if (path === '/v1/workspaces') data = [workspace];
+    else if (path === '/v1/tours')
+      data = [
+        { tourId: 'welcome-v1', outcome: 'completed' },
+        { tourId: 'planning-v1', outcome: 'completed' },
+      ];
     else if (path === '/v1/alerts/sync' || path === '/v1/alerts')
       data = {
         preferences: {
@@ -2025,7 +2030,7 @@ for (const width of [390, 1440])
     });
     await page.goto('/counterparties');
     await expect(
-      page.getByRole('heading', { name: 'Pessoas e estabelecimentos', exact: true }),
+      page.getByRole('heading', { name: 'Pessoas e empresas', exact: true }),
     ).toBeVisible();
     await page.getByText(automationAgent.name, { exact: true }).click();
     await page.getByText('Relacionar uma origem e aplicar ao histórico', { exact: true }).click();
@@ -3001,6 +3006,134 @@ function commitmentsFixture(month = '2026-11', populated = false) {
     overdueExpense: populated ? 9000 : 0,
   };
 }
+for (const skip of [true, false]) {
+  test(`first workspace onboarding can be ${skip ? 'skipped' : 'completed with encryption'}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: skip ? 390 : 1440, height: 850 });
+    await signedIn(page);
+    let current = { ...workspace, onboardingPending: true };
+    await page.route('**/v1/workspaces', (route) => route.fulfill({ json: [current] }));
+    await page.route(`**/v1/workspaces/${workspace.id}/onboarding`, (route) => {
+      expect(route.request().postDataJSON()).toEqual(
+        skip
+          ? { tourOutcome: 'skipped' }
+          : { name: 'Minha casa', encrypted: true, tourOutcome: 'completed' },
+      );
+      current = { ...current, onboardingPending: false };
+      return route.fulfill({ json: current });
+    });
+    await page.goto('/');
+    const tour = page.getByRole('dialog', { name: 'Bem-vindo ao PlannedWallet' });
+    await expect(tour).toBeVisible();
+    if (skip) {
+      await tour.getByRole('button', { name: 'Continuar', exact: true }).click();
+      await tour.getByRole('button', { name: 'Continuar', exact: true }).click();
+      await tour.getByRole('button', { name: 'Pular todo o tour' }).click();
+    } else {
+      await tour.getByLabel('Nome do espaço').fill('Minha casa');
+      await tour.getByRole('button', { name: 'Continuar', exact: true }).click();
+      await tour.getByRole('switch', { name: 'Criptografar dados financeiros' }).check();
+      const next = tour.getByRole('button', { name: 'Continuar', exact: true });
+      await next.click();
+      await tour.getByRole('button', { name: 'Simular importação' }).click();
+      await expect(tour.getByText('3 movimentos identificados. Aguardando revisão.')).toBeVisible();
+      await next.click();
+      await tour.getByRole('searchbox', { name: 'Buscar no extrato de exemplo' }).fill('Mercado');
+      await expect(tour.getByText('Mercado do Bairro')).toBeVisible();
+      await expect(tour.getByText('Padaria da Praça')).toHaveCount(0);
+      await next.click();
+      await tour.getByLabel('Criar categoria de exemplo').fill('Compras da casa');
+      await tour.getByRole('button', { name: 'Simular criação' }).click();
+      await expect(
+        tour.getByText('O lançamento aparece em Compras da casa no exemplo.'),
+      ).toBeVisible();
+      await next.click();
+      await tour.getByLabel('Vence no dia').fill('15');
+      await tour.getByRole('button', { name: 'Simular cadastro' }).click();
+      await expect(tour.getByText('Fecha dia 5 · Vence dia 15')).toBeVisible();
+      await next.click();
+      await tour.getByRole('button', { name: 'Marcar como lido' }).click();
+      await expect(tour.getByText('Aviso de exemplo marcado como lido.')).toBeVisible();
+      await next.click();
+      await tour.getByRole('button', { name: 'Conferir saldos' }).click();
+      await expect(tour.getByText(/Saldo trazido:.*200,00/)).toBeVisible();
+      await next.click();
+      await tour.getByRole('button', { name: 'Copiar mês anterior' }).click();
+      await tour.getByRole('button', { name: 'Confirmar cópia de exemplo' }).click();
+      await expect(tour.getByText(/Dezembro recebeu.*450,00/)).toBeVisible();
+      await next.click();
+      await tour.getByLabel('Novo grupo').fill('Casa');
+      await tour.getByRole('button', { name: '+ Grupo de exemplo', exact: true }).click();
+      await tour.getByLabel('Nova categoria').fill('Internet');
+      await tour.getByRole('button', { name: '+ Categoria de exemplo', exact: true }).click();
+      await expect(tour.getByText('Casa · Internet')).toBeVisible();
+      await tour.getByRole('button', { name: 'Desativar neste mês' }).click();
+      await tour.getByRole('button', { name: 'Reativar', exact: true }).click();
+      await tour.getByRole('button', { name: 'Salvar exemplo' }).click();
+      await expect(tour.getByText('Previsão salva no exemplo.')).toBeVisible();
+      await next.click();
+      await tour.getByRole('checkbox', { name: /Incluir fatura/ }).uncheck();
+      await expect(tour.getByText('R$ 1.250,00', { exact: true })).toBeVisible();
+      await next.click();
+      await tour.getByRole('button', { name: 'Importar extrato ou fatura' }).click();
+      await expect(page).toHaveURL(/\/imports$/);
+    }
+    await expect(tour).toHaveCount(0);
+    await page.reload();
+    await expect(tour).toHaveCount(0);
+    await expectNoHorizontalOverflow(page);
+  });
+}
+
+test('an existing account sees the tour until its skip is recorded on the server', async ({
+  page,
+}) => {
+  await signedIn(page);
+  const progress = [
+    { tourId: 'welcome-v1', outcome: 'skipped' },
+    { tourId: 'planning-v1', outcome: 'skipped' },
+  ];
+  let skipped = false;
+  await page.route('**/v1/tours', (route) => {
+    if (route.request().method() === 'PUT') {
+      expect(route.request().postDataJSON()).toEqual({
+        tourIds: ['welcome-v1', 'planning-v1'],
+        outcome: 'skipped',
+      });
+      skipped = true;
+    }
+    return route.fulfill({ json: skipped ? progress : [] });
+  });
+  await page.goto('/planning?month=2026-12');
+  const tour = page.getByRole('dialog', { name: 'Conheça o PlannedWallet' });
+  await expect(tour.getByRole('heading', { name: 'Importação' })).toBeVisible();
+  await expect(tour.getByLabel('Nome do espaço')).toHaveCount(0);
+  await tour.getByRole('button', { name: 'Pular todo o tour' }).click();
+  await expect(tour).toHaveCount(0);
+  await expect(page).toHaveURL(/month=2026-12/);
+  await page.evaluate(() => localStorage.clear());
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Planejamento mensal' })).toBeVisible();
+  await expect(tour).toHaveCount(0);
+  expect(skipped).toBeTruthy();
+});
+
+test('the planning tour is available from the monthly actions and can be skipped', async ({
+  page,
+}) => {
+  await signedIn(page);
+  await page.setViewportSize({ width: 390, height: 780 });
+  await page.goto('/planning?month=2026-12');
+  await page.getByRole('button', { name: 'Mais ações do planejamento' }).click();
+  await page.getByRole('button', { name: 'Ver tour do planejamento' }).click();
+  const tour = page.getByRole('dialog', { name: 'Tour do planejamento' });
+  await expect(tour.getByText('Dados de exemplo')).toBeVisible();
+  await tour.getByRole('button', { name: 'Pular tour' }).click();
+  await expect(tour).toHaveCount(0);
+  await expect(page).toHaveURL(/month=2026-12/);
+});
+
 for (const width of [320, 390, 768, 1440])
   test(`commitments and cashflow remain usable at ${width}px`, async ({ page }) => {
     await signedIn(page);
@@ -3318,11 +3451,16 @@ for (const width of [320, 390, 768, 1440])
     await expect(help).toBeVisible();
     const [labelBox, helpBox] = await Promise.all([credits.boundingBox(), help.boundingBox()]);
     expect(helpBox!.x).toBeGreaterThanOrEqual(labelBox!.x + labelBox!.width);
-    const values = await billStats
-      .locator('strong')
-      .evaluateAll((elements) => elements.map((element) => element.getBoundingClientRect().top));
-    expect(Math.abs(values[0] - values[1])).toBeLessThan(1);
-    expect(Math.abs(values[2] - values[3])).toBeLessThan(1);
+    await expect(billStats.locator('dd').last()).toHaveText('R$ 120,00');
+    const values = await billStats.locator('dd').evaluateAll((elements) =>
+      elements.map((element) => {
+        const { x, y } = element.getBoundingClientRect();
+        return { x, y };
+      }),
+    );
+    expect(values[1].x).toBeGreaterThan(values[0].x);
+    expect(Math.abs(values[0].y - values[1].y)).toBeLessThan(1);
+    expect(Math.abs(values[2].y - values[3].y)).toBeLessThan(1);
 
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
       true,
@@ -3690,7 +3828,7 @@ const redesignedRoutes = [
   ['/planning?view=commitments', 'Contas e recebimentos'],
   ['/imports', 'Importar extratos e faturas'],
   ['/categories', 'Categorias'],
-  ['/counterparties', 'Pessoas e estabelecimentos'],
+  ['/counterparties', 'Pessoas e empresas'],
   ['/cards', 'Cartões e faturas'],
   ['/wealth', 'Investimentos e patrimônio'],
   ['/settings', 'Ajustes'],
@@ -5328,27 +5466,52 @@ for (const width of [390, 1440]) {
       explanation: 'Categoria padrão configurada nesta conta; aplicação opcional ao histórico.',
       counterpartyName: null,
       categoryName: 'Alimentação',
+      categoryId: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
       cardName: null,
       billMonth: null,
     };
+    const replacement = {
+      id: 'dddddddd-dddd-4ddd-8ddd-dddddddddddd',
+      type: 'expense',
+      name: 'Mercado',
+      groupId: null,
+      groupName: null,
+    };
+    const income = {
+      ...choice,
+      signature: 'b'.repeat(64),
+      transactionId: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
+      description: 'Rendimentos',
+      amount: 50,
+      categoryName: 'Renda extra',
+    };
+    await page.route('**/v1/categories', (route) => route.fulfill({ json: [replacement] }));
     let confirmed = false;
     await page.route('**/v1/recognition', (r) =>
-      r.fulfill({ json: { items: confirmed ? [] : [choice], scanned: 1 } }),
+      r.fulfill({ json: { items: confirmed ? [] : [choice, income], scanned: 2 } }),
     );
     await page.route('**/v1/recognition/changes', (r) => r.fulfill({ json: [] }));
     await page.route('**/v1/recognition/preview', (r) => {
-      expect(r.request().postDataJSON()).toEqual({ signatures: [choice.signature] });
-      return r.fulfill({ json: { id: 'preview-cycle', items: [choice] } });
+      expect(r.request().postDataJSON()).toEqual({
+        signatures: [choice.signature],
+        categoryOverrides: [{ signature: choice.signature, categoryId: replacement.id }],
+      });
+      return r.fulfill({
+        json: { id: 'preview-cycle', items: [{ ...choice, categoryName: replacement.name }] },
+      });
     });
     await page.route('**/v1/recognition/preview-cycle/confirm', (r) => {
       confirmed = true;
       return r.fulfill({ json: { status: 'confirmed', updated: 1 } });
     });
     await page.goto('/recognition');
-    await page.getByRole('checkbox').check();
+    await expect(page.getByText('-R$ 25,00', { exact: true })).toHaveClass(/negative-text/);
+    await expect(page.getByText('+R$ 0,50', { exact: true })).toHaveClass(/positive-text/);
+    await chooseSelect(page.getByLabel('Alterar categoria de Supermercado'), replacement.id);
     await page.getByRole('button', { name: 'Revisar (1)', exact: true }).click();
     const dialog = page.getByRole('dialog', { name: 'Conferir alterações' });
-    await expect(dialog.getByText('Alimentação', { exact: true })).toBeVisible();
+    await expect(dialog.getByText('Mercado', { exact: true })).toBeVisible();
+    await expect(dialog.getByText('-R$ 25,00', { exact: true })).toHaveClass(/negative-text/);
     await dialog.getByRole('button', { name: 'Confirmar lote' }).click();
     await expect(dialog).toBeHidden();
     await expect(page.getByText('Nenhuma sugestão pendente')).toBeVisible();
@@ -5748,6 +5911,65 @@ test('batch CPF unlock credentials survive analysis until upload and never enter
       cpf,
     ),
   ).toBe(false);
+});
+
+test('a protected queued import asks for its password and retries the same job', async ({
+  page,
+}) => {
+  await signedIn(page);
+  const id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+  const fileName = 'fatura-protegida.pdf';
+  const password = 'synthetic-pdf-password';
+  const reason = 'PDF protegido. Informe a senha específica para abrir o arquivo.';
+  let uploads = 0;
+  let retried = false;
+  await page.route('**/v1/imports/jobs', (route) => {
+    if (route.request().method() === 'POST') {
+      uploads++;
+      return route.fulfill({ json: { id } });
+    }
+    return route.fulfill({
+      json: [
+        {
+          id,
+          fileName,
+          status: retried ? 'completed' : 'failed',
+          reason: retried ? null : reason,
+          canRetry: true,
+          createdAt: '2026-12-10T12:00:00Z',
+        },
+      ],
+    });
+  });
+  await page.route(`**/v1/imports/jobs/${id}`, (route) =>
+    route.fulfill({ json: { status: 'failed', reason } }),
+  );
+  await page.route(`**/v1/imports/jobs/${id}/retry`, (route) => {
+    expect(route.request().postDataJSON()).toEqual({ password });
+    retried = true;
+    return route.fulfill({ json: { id } });
+  });
+  await page.goto('/imports');
+  const picker = page.waitForEvent('filechooser');
+  await page.getByRole('button', { name: 'Selecionar arquivos' }).click();
+  await (
+    await picker
+  ).setFiles({
+    name: fileName,
+    mimeType: 'application/pdf',
+    buffer: Buffer.from('%PDF-synthetic'),
+  });
+  const dialog = page.getByRole('dialog', { name: 'Desbloquear arquivo' });
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole('button', { name: 'Fechar', exact: true }).click();
+  await page.getByRole('button', { name: 'Histórico', exact: true }).click();
+  const job = page.getByRole('article').filter({ hasText: fileName });
+  await expect(job.getByText('Aguardando senha', { exact: true })).toBeVisible();
+  await job.getByRole('button', { name: 'Informar senha', exact: true }).click();
+  await dialog.getByLabel('Senha do arquivo').fill(password);
+  await dialog.getByRole('button', { name: 'Continuar importação' }).click();
+  await expect(job.getByText('Concluído', { exact: true })).toBeVisible();
+  expect(uploads).toBe(1);
 });
 
 test('a new batch does not silently reuse credentials from the individual form', async ({

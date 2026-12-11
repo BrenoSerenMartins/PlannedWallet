@@ -12,6 +12,12 @@ import {
 import { DatabaseService } from '../../../core/database/index.js';
 import { FinancialCryptoService } from '../../../core/crypto/financial-crypto.js';
 import { ImportsService } from './imports.service.js';
+import { pdfPasswords, type PdfCredentials } from '../../../core/financial-files/pdf-passwords.js';
+import { estimatedInstallmentYearWarning } from '../../../core/financial-files/invoice-values.js';
+import {
+  comparableCounterpartyIdentifier,
+  isSpecificCounterpartyIdentifier,
+} from '../../../core/integration/index.js';
 
 const stageLabels = {
   open: 'abrir o arquivo salvo',
@@ -21,6 +27,7 @@ const stageLabels = {
   save: 'atualizar o histórico',
 } as const;
 type ImportStage = keyof typeof stageLabels;
+const cardPaymentDescription = /pagamento.*fatura|CREDIFFATO|LUIZA CRED/i;
 
 function fileNameFromUpload(name: string) {
   // Multer can decode UTF-8 multipart filenames as Latin-1.
@@ -185,15 +192,35 @@ export class ImportQueueService implements OnModuleInit, OnModuleDestroy {
     });
   }
 
-  async retry(actor: string, id: string) {
+  async retry(actor: string, id: string, credentials: PdfCredentials = {}) {
+    const replaceCredentials = pdfPasswords(credentials).length > 0;
     const workspace = await this.db.forUser(actor, async () => {
       const [job] = await this.db.query(
-        `UPDATE wallet.import_jobs SET status='queued',started_at=NULL,reason=NULL
+        `SELECT payload FROM wallet.import_jobs
          WHERE id=$1 AND status='failed' AND payload IS NOT NULL
-         AND created_at >= now()-interval '24 hours' RETURNING id`,
+         AND created_at >= now()-interval '24 hours' FOR UPDATE`,
         [id],
       );
       if (!job) throw new NotFoundException('O original expirou. Envie o arquivo novamente.');
+      const workspaceId = this.db.workspaceId;
+      let payload = job.payload;
+      if (replaceCredentials) {
+        const source = await this.crypto.decrypt<{ bytes: string; automatic?: boolean }>(
+          workspaceId,
+          'import-job',
+          id,
+          payload,
+        );
+        payload = await this.crypto.encrypt(workspaceId, 'import-job', id, {
+          ...source,
+          password: credentials.password,
+          cpf: credentials.cpf,
+        });
+      }
+      await this.db.query(
+        "UPDATE wallet.import_jobs SET status='queued',started_at=NULL,reason=NULL,payload=$2 WHERE id=$1",
+        [id, payload],
+      );
       return this.db.workspaceId;
     });
     this.wake(actor, workspace);
@@ -378,14 +405,18 @@ export class ImportQueueService implements OnModuleInit, OnModuleDestroy {
              AND bill_month>$2 AND status='confirmed' LIMIT 1`,
           [card.id, draft.billMonth],
         );
-        if (
-          source.automatic &&
-          !newerCycle &&
-          draft.status === 'review' &&
-          !draft.replacesInvoiceId &&
-          !draft.parsed.warnings.length &&
-          !draft.reconciliation.some((item) => item.confidence === 'ambiguous')
-        ) {
+        const reason = !source.automatic
+          ? 'A importação automática estava desligada no envio.'
+          : draft.replacesInvoiceId
+            ? 'Já existe uma fatura importada neste mês. Confirme a substituição.'
+            : newerCycle
+              ? 'Há uma fatura importada em um mês posterior. Revise o impacto nas parcelas.'
+              : draft.reconciliation.some((item) => item.confidence === 'ambiguous')
+                ? 'Algumas compras têm mais de um vínculo possível. Confira a conciliação.'
+                : draft.parsed.warnings.find(
+                    (warning) => warning !== estimatedInstallmentYearWarning,
+                  );
+        if (!reason && draft.status === 'review') {
           return {
             status: 'review',
             url,
@@ -393,7 +424,7 @@ export class ImportQueueService implements OnModuleInit, OnModuleDestroy {
             confirm: () => this.invoices.confirm(draft.id, String(draft.version)),
           };
         }
-        return { status: 'review', url, invoiceId: draft.id, reason: draft.parsed.warnings[0] };
+        return { status: 'review', url, invoiceId: draft.id, reason };
       });
     }
     const accounts = await run(() =>
@@ -414,36 +445,162 @@ export class ImportQueueService implements OnModuleInit, OnModuleDestroy {
       source,
     );
     return run(async () => {
-      const draft = await this.imports.upload(account.id, buffer, originalname, statement);
+      let draft = await this.imports.upload(account.id, buffer, originalname, statement);
       const url = `/imports/${draft.id}`;
       if (draft.status === 'confirmed') return { status: 'completed', url, statementId: draft.id };
-      if (
-        source.automatic &&
-        draft.status === 'draft' &&
-        !draft.openingMismatch &&
-        draft.items.length > 0 &&
-        draft.items.every(
+      const { cardPayments, links } =
+        source.automatic && draft.status === 'draft'
+          ? await this.statementPaymentLinks(draft, account.institution)
+          : { cardPayments: new Set<string>(), links: [] };
+      const items = draft.items.filter((item) => !item.duplicateLocked);
+      const reasons = [
+        !source.automatic && 'A importação automática estava desligada no envio.',
+        draft.status !== 'draft' &&
+          'Este extrato já tem um histórico. Confira a revisão existente.',
+        draft.openingMismatch &&
+          !draft.willInitializeOpening &&
+          'O saldo inicial do extrato difere do saldo registrado na conta.',
+        items.some((item) => item.action === 'review' || item.duplicateCandidate) &&
+          'Há movimentos com possíveis duplicidades ou vínculos pendentes.',
+        items.some(
           (item) =>
             item.selected &&
             item.action === 'create' &&
-            item.transactionType !== 'unclassified' &&
-            !item.duplicateCandidate &&
-            !/pagamento.*fatura|CREDIFFATO|LUIZA CRED/i.test(item.description),
-        )
-      ) {
+            item.transactionType === 'unclassified' &&
+            !links.some((link) => link.itemId === item.id),
+        ) && 'Há movimentos novos que precisam de classificação.',
+        items.some(
+          (item) =>
+            item.selected &&
+            !item.cardId &&
+            (cardPayments.has(item.id) || cardPaymentDescription.test(item.description)) &&
+            !links.some((link) => link.itemId === item.id),
+        ) && 'Há pagamentos de cartão que precisam ser vinculados a uma fatura.',
+        (!draft.items.length ||
+          items.some(
+            (item) =>
+              !item.selected ||
+              (item.action !== 'create' &&
+                !(item.action === 'reconcile' && item.linkedTransactionId)),
+          )) &&
+          'Confira a seleção dos movimentos antes de confirmar.',
+      ];
+      const reason = reasons.filter(Boolean).join(' ');
+      if (!reason) {
         return {
           status: 'review',
           url,
           statementId: draft.id,
-          confirm: () => this.imports.confirm(draft.id, draft.version, `queue:${job.id}`),
+          confirm: async () => {
+            for (const {
+              itemId,
+              cardId,
+              month,
+              counterpartyId,
+              linkedTransactionId,
+              confirmNew,
+            } of links) {
+              draft = await this.imports.review(
+                draft.id,
+                itemId,
+                {
+                  selected: true,
+                  transactionType: 'expense',
+                  cardId,
+                  cardBillMonth: month,
+                  categoryId: null,
+                  counterpartyId,
+                  linkedTransactionId,
+                  confirmNew,
+                },
+                String(draft.version),
+              );
+            }
+            return this.imports.confirm(draft.id, draft.version, `queue:${job.id}`);
+          },
         };
       }
       return {
         status: 'review',
         url,
         statementId: draft.id,
-        ...(draft.openingMismatch ? { reason: 'Confira a diferença no saldo de abertura.' } : {}),
+        reason,
       };
     });
+  }
+
+  private async statementPaymentLinks(
+    draft: Awaited<ReturnType<ImportsService['upload']>>,
+    institution: string,
+  ) {
+    const eligible = draft.items.filter(
+      (item) =>
+        item.selected &&
+        !item.cardId &&
+        !item.refundOfId &&
+        item.amount < 0 &&
+        (item.action === 'create' || (item.action === 'reconcile' && item.linkedTransactionId)),
+    );
+    const rules = eligible.length
+      ? await this.db.query<{ id: string; name: string; payment_card_id: string | null }>(
+          'SELECT id,name,payment_card_id FROM wallet.counterparties WHERE enabled',
+        )
+      : [];
+    const mapped = new Map(rules.map((rule) => [rule.id, rule]));
+    const byName = new Map<string, (typeof rules)[number] | null>();
+    for (const rule of rules) {
+      const name = comparableCounterpartyIdentifier(rule.name);
+      if (!isSpecificCounterpartyIdentifier(name)) continue;
+      byName.set(name, byName.has(name) ? null : rule);
+    }
+    const isMercadoPagoPayment = (description: string) =>
+      institution === 'mercado_pago' &&
+      comparableCounterpartyIdentifier(description) === 'pagamento de fatura cartao de credito';
+    const bankDestinations = eligible.some((item) => isMercadoPagoPayment(item.description))
+      ? await this.invoices.destinations('mercado_pago')
+      : [];
+    const cardPayments = new Set<string>();
+    const candidates = eligible.flatMap((item) => {
+      const agent = item.counterpartyId
+        ? mapped.get(item.counterpartyId)
+        : item.counterpartyName
+          ? null
+          : byName.get(comparableCounterpartyIdentifier(item.description));
+      const cardId = agent?.payment_card_id;
+      const recognized = isMercadoPagoPayment(item.description);
+      if (!cardId && !recognized) return [];
+      cardPayments.add(item.id);
+      return (cardId ? [cardId] : bankDestinations.map((card) => card.id)).map((id) => ({
+        itemId: item.id,
+        cardId: id,
+        counterpartyId: cardId ? agent?.id : (item.counterpartyId ?? undefined),
+        linkedTransactionId:
+          item.linkedTransactionId && item.candidateIds?.includes(item.linkedTransactionId)
+            ? item.linkedTransactionId
+            : undefined,
+        confirmNew: item.confirmNew,
+        month: item.transactionDate.slice(0, 7),
+        amount: -item.amount,
+      }));
+    });
+    const targets = candidates.length ? await this.invoices.paymentTargets() : [];
+    const exact = candidates.filter((link) =>
+      targets.some(
+        (target) =>
+          target.cardId === link.cardId &&
+          target.month === link.month &&
+          target.remaining === link.amount,
+      ),
+    );
+    const links = exact.filter(
+      (link) =>
+        !exact.some(
+          (other) =>
+            other !== link &&
+            (other.itemId === link.itemId ||
+              (other.cardId === link.cardId && other.month === link.month)),
+        ),
+    );
+    return { cardPayments, links };
   }
 }

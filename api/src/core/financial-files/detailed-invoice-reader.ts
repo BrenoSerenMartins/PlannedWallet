@@ -1,5 +1,11 @@
 import type { CardInvoiceLine, ParsedCardInvoice } from './card-invoice-reader.js';
-import { date, installments, money, validate } from './invoice-values.js';
+import {
+  date,
+  estimatedInstallmentYearWarning,
+  installments,
+  money,
+  validate,
+} from './invoice-values.js';
 
 type Cell = { text: string; x: number; y: number };
 const months = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
@@ -143,9 +149,7 @@ function readItau(pages: Cell[][], billMonth: string): ParsedCardInvoice | null 
   if (!lines.length) return null;
   const result = validate(lines, billMonth, 'pdf', money(total[1]));
   if (lines.some((line) => line.installmentNumber))
-    result.warnings.push(
-      'O ano da compra parcelada sem data completa foi estimado. Confira antes de confirmar.',
-    );
+    result.warnings.push(estimatedInstallmentYearWarning);
   return { ...result, institution: 'itau', dueDate, movements };
 }
 
@@ -214,9 +218,7 @@ function readC6(pages: Cell[][], billMonth: string): ParsedCardInvoice | null {
   if (!lines.length) return null;
   const result = validate(lines, invoiceMonth, 'pdf', money(total[1]));
   if (lines.some((line) => line.installmentNumber))
-    result.warnings.push(
-      'O ano da compra parcelada sem data completa foi estimado. Confira antes de confirmar.',
-    );
+    result.warnings.push(estimatedInstallmentYearWarning);
   if (lines.reduce((sum, line) => sum + line.amount, 0) !== result.total)
     result.warnings.push('As compras identificadas não somam o total da fatura.');
   return { ...result, institution: 'c6', dueDate, movements };

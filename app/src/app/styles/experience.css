@@ -869,10 +869,6 @@ body .account-card .account-card-balance {
   font-size: 34px;
   letter-spacing: -1px;
 }
-body .card-bill-stats {
-  background: var(--surface-soft);
-  border-radius: var(--radius-md);
-}
 body .space-cover .space-card-symbol {
   background: color-mix(in srgb, var(--space-color) 15%, var(--surface));
   color: var(--text);

@@ -87,8 +87,13 @@ export class ImportsController {
     return this.queue!.linkReview(r.identity.id, requireUuid(id), kind, requireUuid(resourceId));
   }
   @Post('jobs/:id/retry')
-  retryJob(@Req() r: AuthenticatedRequest, @Param('id') id: string) {
-    return this.queue!.retry(r.identity.id, requireUuid(id));
+  retryJob(
+    @Req() r: AuthenticatedRequest,
+    @Param('id') id: string,
+    @Body('password') password?: string,
+    @Body('cpf') cpf?: string,
+  ) {
+    return this.queue!.retry(r.identity.id, requireUuid(id), { password, cpf });
   }
   @Post('jobs')
   @UseInterceptors(

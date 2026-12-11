@@ -1,3 +1,4 @@
+import { Select } from '../../../shared/ui/controls/select';
 import { ContactRound } from 'lucide-react';
 import { CounterpartyIdentityForm } from './counterparty-identity-form';
 import { CounterpartyRelationForm } from './counterparty-relation-form';
@@ -8,6 +9,8 @@ import { EmptyState, Button } from '../../../shared/ui/primitives';
 export function CounterpartyPanel({
   agent,
   accounts,
+  cards,
+  onPaymentCardChange,
   categories,
   busy,
   rename,
@@ -19,6 +22,8 @@ export function CounterpartyPanel({
 }: {
   agent: Counterparty;
   accounts: Account[];
+  cards: { id: string; name: string }[];
+  onPaymentCardChange: (cardId: string | null) => void;
   categories: Category[];
   busy: boolean;
   rename: (name: string) => void;
@@ -70,6 +75,27 @@ export function CounterpartyPanel({
         {agent.enabled && (
           <>
             <CounterpartyIdentityForm accounts={accounts} busy={busy} onSave={link} />
+            <label>
+              Cartão para pagamentos no extrato
+              <Select
+                value={agent.paymentCardId ?? ''}
+                disabled={busy || !navigator.onLine}
+                onChange={(event) => onPaymentCardChange(event.target.value || null)}
+              >
+                <option value="">Sem vínculo com cartão</option>
+                {agent.paymentCardId && !cards.some(({ id }) => id === agent.paymentCardId) && (
+                  <option value={agent.paymentCardId}>Cartão indisponível</option>
+                )}
+                {cards.map(({ id, name }) => (
+                  <option key={id} value={id}>
+                    {name}
+                  </option>
+                ))}
+              </Select>
+              <small className="field-help">
+                Use um identificador do extrato para reconhecer os pagamentos deste cartão.
+              </small>
+            </label>
             <CounterpartyRelationForm
               accounts={accounts}
               categories={categories}

@@ -14,6 +14,7 @@ interface WorkspaceContextValue {
   reload: () => void;
   archive: (id: string) => Promise<void>;
   restore: (id: string) => Promise<void>;
+  updateWorkspace: (workspace: Workspace) => void;
   create: (input: { name: string; description: string; color: string }) => Promise<Workspace>;
 }
 const WorkspaceContext = createContext<WorkspaceContextValue | null>(null);
@@ -89,6 +90,10 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         create,
         archive,
         restore,
+        updateWorkspace: (workspace) =>
+          client.setQueryData<Workspace[]>(key, (previous) =>
+            previous?.map((item) => (item.id === workspace.id ? workspace : item)),
+          ),
         reload: () => void query.refetch(),
       }}
     >

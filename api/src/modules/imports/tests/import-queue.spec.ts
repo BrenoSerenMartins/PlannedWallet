@@ -1,6 +1,7 @@
 import { ConflictException } from '@nestjs/common';
 import { expect, it, vi } from 'vitest';
 import { ImportQueueService } from '../services/import-queue.service.js';
+import { estimatedInstallmentYearWarning } from '../../../core/financial-files/invoice-values.js';
 
 function setupQueue() {
   const job = { id: 'job-id', file_name: 'invoice.pdf', payload: {}, lease: 'lease' };
@@ -9,12 +10,20 @@ function setupQueue() {
     if (sql.includes('RETURNING id,file_name'))
       return query.mock.calls.filter(([query]) => query === sql).length === 1 ? [job] : [];
     if (sql.includes('FROM wallet.card_invoice_imports')) return [];
+    if (sql.includes('FROM wallet.financial_accounts')) return [{ ...job, id: 'account-id' }];
     if (sql.includes('reason=$8') || sql.includes("SET status='failed'")) saved(values);
     return [];
   });
-  const db = { forUser: (_: string, action: () => Promise<unknown>) => action(), query };
+  const db = {
+    forUser: (_: string, action: () => Promise<unknown>) => action(),
+    workspaceId: 'workspace-id',
+    query,
+  };
   const invoices = {
     destinations: vi.fn().mockResolvedValue([{ id: 'card-id' }]),
+    paymentTargets: vi
+      .fn()
+      .mockResolvedValue([{ cardId: 'card-id', month: '2026-12', remaining: 35000 }]),
     import: vi.fn().mockResolvedValue({
       id: 'invoice-id',
       billMonth: '2026-12',
@@ -26,6 +35,11 @@ function setupQueue() {
     confirm: vi.fn(),
   };
   const imports = {
+    sourceAccount: vi.fn().mockResolvedValue({ id: 'account-id', institution: 'mercado_pago' }),
+    extract: vi.fn().mockResolvedValue({}),
+    upload: vi.fn(),
+    review: vi.fn(),
+    confirm: vi.fn(),
     detect: vi.fn().mockResolvedValue({
       kind: 'card_invoice',
       institution: 'inter',
@@ -42,7 +56,15 @@ function setupQueue() {
     invoices as never,
     imports as never,
   );
-  return { drain: () => queue['drain']('actor-id', 'workspace-id'), saved, invoices, crypto };
+  return {
+    queue,
+    query,
+    drain: () => queue['drain']('actor-id', 'workspace-id'),
+    saved,
+    invoices,
+    imports,
+    crypto,
+  };
 }
 
 it('preserves a review when automatic invoice confirmation needs reconciliation', async () => {
@@ -63,6 +85,36 @@ it('preserves a review when automatic invoice confirmation needs reconciliation'
   ]);
 });
 
+it('requeues a retained source with the supplied password and its original automatic mode', async () => {
+  const { queue, query, crypto } = setupQueue();
+  vi.spyOn(queue as unknown as { wake: () => void }, 'wake').mockImplementation(() => {});
+  query.mockResolvedValueOnce([
+    { id: 'job-id', file_name: 'invoice.pdf', payload: { ciphertext: 'original' }, lease: 'lease' },
+  ]);
+  await expect(queue.retry('actor-id', 'job-id', { password: 'example' })).resolves.toEqual({
+    id: 'job-id',
+  });
+  expect(crypto.encrypt).toHaveBeenCalledWith('workspace-id', 'import-job', 'job-id', {
+    automatic: true,
+    bytes: 'cGRm',
+    password: 'example',
+    cpf: undefined,
+  });
+  expect(query).toHaveBeenLastCalledWith(expect.stringContaining("status='queued'"), [
+    'job-id',
+    { ciphertext: true },
+  ]);
+});
+
+it('confirms automatically when the only warning is an estimated installment year', async () => {
+  const { drain, invoices, saved } = setupQueue();
+  const draft = await invoices.import();
+  draft.parsed.warnings = [estimatedInstallmentYearWarning];
+  await drain();
+  expect(invoices.confirm).toHaveBeenCalledWith('invoice-id', '1');
+  expect(saved.mock.calls[0][0][1]).toBe('completed');
+});
+
 it('stores a safe diagnostic for unexpected failures without exposing error details', async () => {
   const { drain, crypto, saved } = setupQueue();
   crypto.decrypt.mockRejectedValue(new Error('private file details'));
@@ -74,3 +126,100 @@ it('stores a safe diagnostic for unexpected failures without exposing error deta
   ]);
   expect(JSON.stringify(saved.mock.calls)).not.toContain('private file details');
 });
+
+it.each([false, true])(
+  'automates safe statement rows and reports ambiguity (%s)',
+  async (ambiguous) => {
+    const { drain, imports, saved } = setupQueue();
+    imports.detect.mockResolvedValue({ kind: 'account_statement', institution: 'mercado_pago' });
+    imports.upload.mockResolvedValue({
+      id: 'statement-id',
+      status: 'draft',
+      version: 1,
+      items: [
+        { action: 'recorded', duplicateLocked: true, duplicateCandidate: true },
+        {
+          action: 'reconcile',
+          linkedTransactionId: 'exact-match',
+          selected: true,
+          description: 'Pix',
+        },
+        ambiguous
+          ? { action: 'review', duplicateCandidate: true, selected: false }
+          : {
+              action: 'create',
+              selected: true,
+              transactionType: 'expense',
+              description: 'Mercado',
+            },
+      ],
+    });
+    await drain();
+    if (ambiguous) {
+      expect(imports.confirm).not.toHaveBeenCalled();
+      expect(saved.mock.calls[0][0]).toEqual(
+        expect.arrayContaining(['review', expect.stringContaining('possíveis duplicidades')]),
+      );
+    } else {
+      expect(imports.confirm).toHaveBeenCalledWith('statement-id', 1, 'queue:job-id');
+      expect(saved.mock.calls[0][0][1]).toBe('completed');
+    }
+  },
+);
+
+it.each([false, true])(
+  'links a recognized payee only to an exact unpaid bill (%s)',
+  async (exact) => {
+    const { drain, query, imports, invoices, saved } = setupQueue();
+    imports.detect.mockResolvedValue({ kind: 'account_statement', institution: 'mercado_pago' });
+    const item = {
+      id: 'item-id',
+      action: 'create',
+      selected: true,
+      transactionType: 'expense',
+      amount: -35000,
+      description: 'Pix enviado',
+      transactionDate: '2026-12-15',
+      counterpartyId: 'payee-id',
+    };
+    const draft = { id: 'statement-id', status: 'draft', version: 1, items: [item] };
+    imports.upload.mockResolvedValue(draft);
+    imports.review.mockResolvedValue({ ...draft, version: 2 });
+    const lookup = query.getMockImplementation()!;
+    query.mockImplementation(async (sql, values) => {
+      if (sql.includes('FROM wallet.counterparties'))
+        return [
+          {
+            id: 'payee-id',
+            name: 'Recebedor do cartão',
+            payment_card_id: 'card-id',
+            file_name: '',
+            payload: {},
+            lease: '',
+          },
+        ];
+      return lookup(sql, values);
+    });
+    if (!exact) invoices.paymentTargets.mockResolvedValue([]);
+    await drain();
+    if (exact) {
+      expect(imports.review).toHaveBeenCalledWith(
+        'statement-id',
+        'item-id',
+        expect.objectContaining({
+          cardId: 'card-id',
+          cardBillMonth: '2026-12',
+          counterpartyId: 'payee-id',
+        }),
+        '1',
+      );
+      expect(imports.confirm).toHaveBeenCalledWith('statement-id', 2, 'queue:job-id');
+    } else {
+      expect(imports.review).not.toHaveBeenCalled();
+      expect(imports.confirm).not.toHaveBeenCalled();
+      expect(saved.mock.calls[0][0]).toEqual(
+        expect.arrayContaining(['review', expect.stringContaining('pagamentos de cartão')]),
+      );
+    }
+  },
+);

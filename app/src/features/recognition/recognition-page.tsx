@@ -10,6 +10,8 @@ import { PageHeader } from '../../shared/ui/page-header';
 import { EmptyState, Button, Loading, ErrorState, Modal } from '../../shared/ui/primitives';
 import { FinanceForm } from '../../shared/ui/finance-forms';
 import { HelpTip } from '../../shared/ui/tooltip';
+import { CategorySelect } from '../../shared/ui/category-select';
+import type { Category } from '../../shared/api/resources';
 import { money, shortDate } from '../../shared/formatting/money';
 import './recognition.css';
 
@@ -21,9 +23,11 @@ type Change = { id: string; transactionId: string; createdAt: string; undoneAt: 
 function RecognitionRow({
   item,
   selection,
+  categoryEditor,
 }: {
   item: Choice;
   selection?: { checked: boolean; disabled: boolean; onChange: (checked: boolean) => void };
+  categoryEditor?: ReactNode;
 }) {
   const suggestion = item.cardName
     ? [item.cardName, item.billMonth]
@@ -52,12 +56,18 @@ function RecognitionRow({
           {item.accountName} · {shortDate(item.date)}
         </span>
       </div>
-      <strong className="recognition-amount">{money(item.amount)}</strong>
+      <strong
+        className={`recognition-amount ${item.amount > 0 ? 'positive-text' : item.amount < 0 ? 'negative-text' : ''}`}
+      >
+        {item.amount > 0 ? '+' : ''}
+        {money(item.amount)}
+      </strong>
       <div className="recognition-suggestion">
         <ArrowRight size={16} aria-hidden="true" />
         <div>
           <span className="recognition-meta">{suggestionType}</span>
           <strong>{suggestion.filter(Boolean).join(' · ')}</strong>
+          {categoryEditor}
         </div>
         {item.explanation && <HelpTip label="Por que esta sugestão?" text={item.explanation} />}
       </div>
@@ -74,8 +84,13 @@ export function RecognitionPage() {
     queryKey: ['recognition-changes'],
     queryFn: () => request<Change[]>('/recognition/changes'),
   });
+  const categories = useQuery({
+    queryKey: ['recognition-categories'],
+    queryFn: () => request<Category[]>('/categories'),
+  });
   const write = useFinanceWrite();
   const [selected, setSelected] = useState<string[]>([]);
+  const [categoryOverrides, setCategoryOverrides] = useState<Record<string, string>>({});
   const [preview, setPreview] = useState<Preview | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -113,6 +128,7 @@ export function RecognitionPage() {
     return run(async () => {
       await write('/recognition/reject', { signatures: selection });
       setSelected([]);
+      setCategoryOverrides({});
     });
   }
 
@@ -179,7 +195,18 @@ export function RecognitionPage() {
                 onClick={() =>
                   void run(async () => {
                     setPreview(
-                      await write<Preview>('/recognition/preview', { signatures: selection }),
+                      await write<Preview>('/recognition/preview', {
+                        signatures: selection,
+                        categoryOverrides: selection.some(
+                          (signature) => categoryOverrides[signature],
+                        )
+                          ? selection.flatMap((signature) =>
+                              categoryOverrides[signature]
+                                ? [{ signature, categoryId: categoryOverrides[signature] }]
+                                : [],
+                            )
+                          : undefined,
+                      }),
                     );
                   })
                 }
@@ -204,6 +231,28 @@ export function RecognitionPage() {
               <RecognitionRow
                 key={item.signature}
                 item={item}
+                categoryEditor={
+                  item.categoryId &&
+                  !item.cardName &&
+                  categories.isSuccess && (
+                    <CategorySelect
+                      aria-label={`Alterar categoria de ${item.description}`}
+                      categories={categories.data}
+                      type={item.transactionType ?? (item.amount < 0 ? 'expense' : 'income')}
+                      emptyLabel="Usar categoria sugerida"
+                      value={categoryOverrides[item.signature] ?? ''}
+                      disabled={busy}
+                      onChange={(event) => {
+                        const categoryId = event.target.value;
+                        setCategoryOverrides((current) => ({
+                          ...current,
+                          [item.signature]: categoryId,
+                        }));
+                        updateSelection(item, true);
+                      }}
+                    />
+                  )
+                }
                 selection={{
                   checked: selection.includes(item.signature),
                   disabled: busy,
@@ -242,6 +291,7 @@ export function RecognitionPage() {
               await write(`/recognition/${preview.id}/confirm`);
               setPreview(null);
               setSelected([]);
+              setCategoryOverrides({});
             }}
           >
             <ul className="recognition-list recognition-preview">

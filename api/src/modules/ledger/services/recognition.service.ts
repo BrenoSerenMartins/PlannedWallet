@@ -1,11 +1,13 @@
 import { readTransactionAmount } from '../../../core/database/transaction-amount.js';
 import { readTransactionDescription } from '../../../core/database/transaction-description.js';
-import { Inject, Injectable, ConflictException, NotFoundException, Optional } from '@nestjs/common';
-import { createHash, randomUUID } from 'node:crypto';
 import {
-  FinancialCryptoService,
-  type FinancialEnvelope,
-} from '../../../core/crypto/financial-crypto.js';
+  Inject,
+  Injectable,
+  ConflictException,
+  NotFoundException,
+  UnprocessableEntityException,
+} from '@nestjs/common';
+import { createHash, randomUUID } from 'node:crypto';
 import { DatabaseService } from '../../../core/database/index.js';
 import {
   ACCOUNT_READS,
@@ -40,6 +42,7 @@ type Choice = {
   cardId: string | null;
   transactionType: string;
   classificationRuleId: string | null;
+  manualCategoryId?: string;
 };
 @Injectable()
 export class RecognitionService {
@@ -220,8 +223,37 @@ export class RecognitionService {
       );
     return items as Choice[];
   }
-  async preview(signatures: string[]) {
-    const items = await this.chosen(signatures),
+  private async applyCategoryOverrides(
+    items: Choice[],
+    overrides: { signature: string; categoryId: string }[],
+  ) {
+    if (!overrides.length) return items;
+    const categories = await this.categories.list();
+    for (const { signature, categoryId } of overrides) {
+      const item = items.find((candidate) => candidate.signature === signature);
+      if (!item || item.cardId || !item.categoryId)
+        throw new UnprocessableEntityException('Escolha uma sugestão de categoria deste lote.');
+      if (item.transactionType !== 'expense' && item.transactionType !== 'income')
+        throw new UnprocessableEntityException(
+          'A categoria precisa corresponder ao tipo do movimento.',
+        );
+      const category = categories.find(
+        (candidate) =>
+          candidate.id === categoryId &&
+          candidate.type === item.transactionType &&
+          !candidate.archived,
+      );
+      if (!category)
+        throw new UnprocessableEntityException('Escolha uma categoria ativa do mesmo tipo.');
+      item.categoryId = categoryId;
+      item.categoryName = category.name;
+      item.classificationRuleId = null;
+      item.manualCategoryId = categoryId;
+    }
+    return items;
+  }
+  async preview(signatures: string[], overrides: { signature: string; categoryId: string }[] = []) {
+    const items = await this.applyCategoryOverrides(await this.chosen(signatures), overrides),
       id = randomUUID();
     await this.db.queryProtected(
       { entity: 'recognition-preview', operation: 'write', recordId: id, value: items },
@@ -247,8 +279,12 @@ export class RecognitionService {
       );
       if (!preview || preview.confirmed_at)
         throw new NotFoundException('Prévia encerrada. Revise as sugestões novamente.');
-      const items = await this.chosen(
-        (preview.payload as Choice[]).map((choice) => choice.signature),
+      const proposed = preview.payload as Choice[];
+      const items = await this.applyCategoryOverrides(
+        await this.chosen(proposed.map((choice) => choice.signature)),
+        proposed.flatMap(({ signature, manualCategoryId }) =>
+          manualCategoryId ? [{ signature, categoryId: manualCategoryId }] : [],
+        ),
       );
       for (const id of [...new Set(items.map((c) => c.accountId))].sort())
         await this.accounts.find(id, true);
@@ -284,7 +320,7 @@ export class RecognitionService {
         } else {
           await this.db.runTransactionAction('transaction_classified', () =>
             this.db.query(
-              'UPDATE wallet.transactions SET counterparty_id=$3,category_id=$4,transaction_type=$5,classification_rule_id=$6,version=version+1 WHERE user_id=$1 AND id=$2',
+              'UPDATE wallet.transactions SET counterparty_id=$3,category_id=$4,transaction_type=$5,classification_rule_id=$6,category_choice_explicit=$7,version=version+1 WHERE user_id=$1 AND id=$2',
               [
                 this.db.userId,
                 c.transactionId,
@@ -292,6 +328,7 @@ export class RecognitionService {
                 c.categoryId,
                 c.transactionType,
                 c.classificationRuleId,
+                !!c.manualCategoryId,
               ],
             ),
           );
@@ -306,6 +343,7 @@ export class RecognitionService {
                 categoryId: t.category_id,
                 transactionType: t.transaction_type,
                 classificationRuleId: t.classification_rule_id,
+                categoryChoiceExplicit: t.category_choice_explicit,
               },
             },
             'INSERT INTO wallet.recognition_changes(id,user_id,transaction_id,actor_id,after_version,before_data,before_data_ciphertext) VALUES($1,$2,$3,$4,$5,$6,$7)',
@@ -350,7 +388,7 @@ export class RecognitionService {
       const b = change.payload;
       await this.db.runTransactionAction('transaction_classified', () =>
         this.db.query(
-          'UPDATE wallet.transactions SET counterparty_id=$3,category_id=$4,transaction_type=$5,classification_rule_id=$6,version=version+1 WHERE user_id=$1 AND id=$2',
+          'UPDATE wallet.transactions SET counterparty_id=$3,category_id=$4,transaction_type=$5,classification_rule_id=$6,category_choice_explicit=$7,version=version+1 WHERE user_id=$1 AND id=$2',
           [
             this.db.userId,
             t.id,
@@ -358,6 +396,7 @@ export class RecognitionService {
             b.categoryId,
             b.transactionType,
             b.classificationRuleId,
+            b.categoryChoiceExplicit ?? false,
           ],
         ),
       );

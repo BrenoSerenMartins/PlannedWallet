@@ -7,6 +7,12 @@ export class CreateCounterpartyDto {
 export class UpdateCounterpartyDto extends CreateCounterpartyDto {
   @ApiProperty({ type: Boolean }) @IsBoolean() enabled!: boolean;
 }
+export class CounterpartyPaymentCardDto {
+  @ApiProperty({ type: String, nullable: true })
+  @IsOptional()
+  @IsUUID()
+  cardId!: string | null;
+}
 export class ToggleRuleDto {
   @ApiPropertyOptional({ type: String }) @IsOptional() @IsUUID() categoryId?: string;
   @ApiProperty({ type: Boolean }) @IsBoolean() enabled!: boolean;
@@ -32,6 +38,7 @@ export class RuleResourceDto {
   @ApiProperty({ type: Number }) version!: number;
 }
 export class CounterpartyResourceDto {
+  @ApiPropertyOptional({ type: String, nullable: true }) paymentCardId?: string | null;
   @ApiProperty({ type: String }) id!: string;
   @ApiProperty({ type: String }) name!: string;
   @ApiProperty({ type: Boolean }) enabled!: boolean;

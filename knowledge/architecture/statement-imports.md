@@ -427,3 +427,13 @@ O histórico da fila mostra o motivo retornado pelas validações e, nas falhas 
 O leitor de faturas Inter reconhece, na seção de despesas, lançamentos com ou sem hífen separando a descrição do valor. Mantém a identificação da parcela quando a descrição continua depois de `(Parcela N de M)`.
 
 Saídas e entradas do Mercado Pago com “Reserva por gasto” ou “Reserva por gastos” entram como transferências sem categoria. Na edição de um movimento de extrato, a ação Movimentação neutra preserva conta e valor, sem criar uma contraparte, e remove o movimento dos totais de receitas e despesas.
+
+### Senha de arquivos na fila
+
+Quando a leitura de um PDF protegido exige senha, a interface sinaliza a pendência e oferece desbloqueio no envio e no histórico. Com o original ainda retido, o backend atualiza as credenciais no payload cifrado e recoloca o mesmo job na fila, preservando a configuração de importação automática. Após expirar a retenção, a interface permite selecionar o arquivo novamente.
+
+A estimativa do ano de compras parceladas, sozinha, não impede a confirmação automática de faturas C6 ou Itaú. A confirmação continua fazendo a conciliação do total. Substituição de ciclo, faturas posteriores, vínculos ambíguos e outros avisos mantêm a revisão e informam o motivo no Histórico.
+
+Na fila de extratos, conciliações com vínculo exato e linhas já registradas ou ignoradas pelo conciliador não exigem revisão por si só. Diferenças de saldo inicial em contas com base conhecida, vínculos ambíguos, movimentos sem classificação e pagamentos de cartão sem vínculo mantêm a revisão. O motivo aparece no resultado do lote e no Histórico.
+
+Ao cadastrar um cartão, o app cria um registro com o nome dele em Pessoas e empresas. A tela também permite vincular um registro existente a um cartão. No modo automático, um débito identificado por esse vínculo pode quitar a fatura quando corresponde a um único saldo pendente do mesmo mês e valor. Quando não há uma correspondência única, o Histórico informa que é preciso vincular o pagamento na revisão.

@@ -87,6 +87,7 @@ export class CardsService implements CardForecast, ManagedBackup<CardsSnapshot> 
         version: 1,
       };
       await this.repo.saveCard(card);
+      await this.repo.registerPaymentCounterparty(card.id, card.name);
       return card;
     });
   }
@@ -1162,6 +1163,7 @@ export class CardsService implements CardForecast, ManagedBackup<CardsSnapshot> 
     accounts: Map<string, string>,
     categories: Map<string, string>,
     transactions: Map<string, string>,
+    paymentCounterparties: { counterpartyId: string; cardId: string }[] = [],
   ) {
     await this.repo.lock();
     const cardIds = new Map(data.cards.map((c) => [c.id, randomUUID()]));
@@ -1176,6 +1178,8 @@ export class CardsService implements CardForecast, ManagedBackup<CardsSnapshot> 
       });
     for (const bill of data.bills)
       await this.repo.saveBill({ ...bill, id: randomUUID(), cardId: cardIds.get(bill.cardId)! });
+    for (const { counterpartyId, cardId } of paymentCounterparties)
+      await this.repo.restorePaymentCounterparty(counterpartyId, cardIds.get(cardId)!);
     for (const p of data.purchases)
       await this.repo.savePurchase({
         ...p,

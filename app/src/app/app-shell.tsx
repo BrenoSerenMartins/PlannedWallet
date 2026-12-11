@@ -1,3 +1,4 @@
+import { useInstallPrompt } from './install-prompt';
 import {
   FinancialVisibilityProvider,
   useFinancialVisibility,
@@ -8,7 +9,12 @@ import { NotificationCenter } from '../shared/feedback/notification-center';
 import { useNotifications } from '../shared/feedback/notification-provider';
 import { Select } from '../shared/ui/controls/select';
 import { CreateWorkspaceForm } from '../features/workspaces/components/create-workspace-form';
+import { WorkspaceOnboarding } from '../features/workspaces/components/workspace-onboarding';
+import { PlanningTour } from '../features/planning/components/planning-tour';
 import { useWorkspace } from '../features/workspaces/workspace-provider';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { jsonBody, request } from '../shared/api/client';
+import type { components } from '../shared/api/generated';
 import { Suspense, useEffect, useRef, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
@@ -53,14 +59,15 @@ const navigation = [
   { to: '/categories', label: 'Grupos e categorias', mobile: 'Categorias', Icon: FolderTree },
   {
     to: '/counterparties',
-    label: 'Pessoas e estabelecimentos',
-    mobile: 'Pessoas',
+    label: 'Pessoas e empresas',
+    mobile: 'Pessoas e empresas',
     Icon: UsersRound,
   },
   { to: '/settings', label: 'Ajustes', mobile: 'Ajustes', Icon: Settings },
   { to: '/workspaces', label: 'Gerenciar espaços', mobile: 'Espaços', Icon: FolderTree },
 ];
 const primaryPaths = ['/', '/planning', '/cards', '/transactions', '/imports'];
+const automaticTours = ['welcome-v1', 'planning-v1'] as const;
 export function AppShell() {
   return (
     <FinancialVisibilityProvider>
@@ -72,8 +79,30 @@ function ShellContent() {
   const { visible, toggle } = useFinancialVisibility();
   const { session } = useAuth();
   const notices = useNotifications();
+  const { showInstall, installPrompt } = useInstallPrompt();
   const wasOnline = useRef(navigator.onLine);
-  const { active, workspaces, select } = useWorkspace();
+  const { active, workspaces, select, updateWorkspace } = useWorkspace();
+  const client = useQueryClient();
+  const tourKey = ['user-tours', session?.user.id];
+  type TourProgress = components['schemas']['TourProgressDto'];
+  const tours = useQuery({
+    queryKey: tourKey,
+    queryFn: () => request<TourProgress[]>('/tours'),
+    enabled: !!session && !!active,
+    staleTime: 60_000,
+  });
+  const pendingTour =
+    tours.isSuccess && Array.isArray(tours.data)
+      ? automaticTours.find((id) => !tours.data.some(({ tourId }) => tourId === id))
+      : undefined;
+  const showWelcome = active?.onboardingPending || pendingTour === 'welcome-v1';
+  async function recordTours(tourIds: readonly string[], outcome: TourProgress['outcome']) {
+    const progress = await request<TourProgress[]>('/tours', {
+      method: 'PUT',
+      body: jsonBody({ tourIds, outcome }),
+    });
+    client.setQueryData(tourKey, progress);
+  }
   const navigate = useNavigate();
   const location = useLocation();
   const home = location.pathname === '/';
@@ -312,9 +341,7 @@ function ShellContent() {
           </div>
         </header>
         <main id="main-content" className="page-content">
-          <Suspense fallback={<Loading />}>
-            <Outlet />
-          </Suspense>
+          <Suspense fallback={<Loading />}>{!active?.onboardingPending && <Outlet />}</Suspense>
         </main>
       </div>
       {createPortal(
@@ -348,6 +375,28 @@ function ShellContent() {
       <Modal open={creatingWorkspace} onOpenChange={setCreatingWorkspace} title="Um novo espaço">
         {creatingWorkspace && <CreateWorkspaceForm onCreated={() => setCreatingWorkspace(false)} />}
       </Modal>
+      {active && installPrompt}
+      {active && !showInstall && showWelcome && (
+        <WorkspaceOnboarding
+          key={active.id}
+          workspace={active}
+          onComplete={(workspace, outcome) => {
+            client.setQueryData<TourProgress[]>(tourKey, (current) => [
+              ...(current ?? []).filter(
+                ({ tourId }) => !['welcome-v1', 'planning-v1'].includes(tourId),
+              ),
+              { tourId: 'welcome-v1', outcome },
+              { tourId: 'planning-v1', outcome },
+            ]);
+            void client.invalidateQueries({ queryKey: tourKey });
+            updateWorkspace(workspace);
+          }}
+          onRecord={(outcome) => recordTours(automaticTours, outcome)}
+        />
+      )}
+      {active && !showInstall && !showWelcome && pendingTour === 'planning-v1' && (
+        <PlanningTour onClose={(outcome) => recordTours(['planning-v1'], outcome)} />
+      )}
       <Modal
         open={more}
         onOpenChange={setMore}

@@ -34,7 +34,8 @@ import { ArrowLeft, ArrowRight, ChevronRight, CircleAlert, FileText, Upload } fr
 import { useAuth } from '../auth/auth-provider';
 import { jsonBody, request } from '../../shared/api/client';
 import type { Account, CardsSummary, ImportBatch } from '../../shared/api/resources';
-import { Button, EmptyState, ErrorState, Loading } from '../../shared/ui/primitives';
+import { Button, EmptyState, ErrorState, Loading, Modal } from '../../shared/ui/primitives';
+import { FinanceForm } from '../../shared/ui/finance-forms';
 import { money } from '../../shared/formatting/money';
 const importJobLabels: Record<string, string> = {
   queued: 'Na fila',
@@ -135,6 +136,35 @@ export function ImportsPage() {
     reconciliation: Array<{ confidence: string; purchaseId: string | null }>;
   } | null>(null);
   const [view, setView] = useState('upload');
+  const [unlockJob, setUnlockJob] = useState<{
+    id: string;
+    fileName: string;
+    canRetry: boolean;
+  } | null>(null);
+  const [unlockPassword, setUnlockPassword] = useState('');
+  const promptedJobs = useRef(new Set<string>());
+  const pendingPasswordRow = automaticBatch.rows.find(
+    (row) =>
+      row.jobId &&
+      row.status === 'error' &&
+      needsPdfPassword(row.message) &&
+      !promptedJobs.current.has(row.jobId),
+  );
+  useEffect(() => {
+    if (view !== 'upload' || automaticBatch.busy || unlockJob || !pendingPasswordRow?.jobId) return;
+    promptedJobs.current.add(pendingPasswordRow.jobId);
+    setUnlockJob({
+      id: pendingPasswordRow.jobId,
+      fileName: pendingPasswordRow.file.name,
+      canRetry: true,
+    });
+  }, [automaticBatch.busy, pendingPasswordRow, unlockJob, view]);
+
+  function closeUnlock() {
+    setUnlockJob(null);
+    setUnlockPassword('');
+  }
+
   const [reviewRequest, setReviewRequest] = useState(0);
   useEffect(() => {
     if (!reviewRequest) return;
@@ -524,6 +554,10 @@ export function ImportsPage() {
                 input.current?.click();
               }}
               onReview={reviewIndividually}
+              onUnlock={(row) => {
+                if (row.jobId)
+                  setUnlockJob({ id: row.jobId, fileName: row.file.name, canRetry: true });
+              }}
             />
             <div className="import-grid">
               <section
@@ -1063,7 +1097,9 @@ export function ImportsPage() {
                     </time>
                   </div>
                   <span className="badge import-job-status">
-                    {importJobLabels[failure.status] ?? failure.status}
+                    {failure.status === 'failed' && needsPdfPassword(failure.reason)
+                      ? 'Aguardando senha'
+                      : (importJobLabels[failure.status] ?? failure.status)}
                   </span>
                   {failure.status === 'failed' && (
                     <div className="import-job-diagnostic">
@@ -1074,10 +1110,12 @@ export function ImportsPage() {
                             ? failure.reason
                             : 'A causa desta falha não foi registrada. Processe o arquivo novamente para obter um diagnóstico.'}
                         </p>
-                        <details>
-                          <summary>Referência para suporte</summary>
-                          <code>{failure.id}</code>
-                        </details>
+                        {!needsPdfPassword(failure.reason) && (
+                          <details>
+                            <summary>Referência para suporte</summary>
+                            <code>{failure.id}</code>
+                          </details>
+                        )}
                       </div>
                     </div>
                   )}
@@ -1120,34 +1158,50 @@ export function ImportsPage() {
                   {(failure.status === 'failed' ||
                     (failure.status === 'review' && !failure.reviewUrl && !failure.canRetry)) && (
                     <div className="import-job-action import-job-recovery">
-                      {(failure.canRetry || automaticBatch.failedFile(failure.id)) && (
+                      {failure.status === 'failed' && needsPdfPassword(failure.reason) ? (
                         <Button
                           className="secondary"
                           disabled={busy || detecting}
-                          onClick={async () => {
-                            if (failure.canRetry) {
-                              try {
-                                await request(`/imports/jobs/${failure.id}/retry`, {
-                                  method: 'POST',
-                                });
-                                void jobs.refetch();
-                              } catch (cause) {
-                                notices.error(
-                                  cause instanceof Error
-                                    ? cause.message
-                                    : 'Não foi possível reprocessar.',
-                                );
-                              }
-                              return;
-                            }
-                            const file = automaticBatch.failedFile(failure.id);
-                            if (!file) return;
-                            setView('upload');
-                            void automaticBatch.analyze([file], '');
-                          }}
+                          onClick={() =>
+                            setUnlockJob({
+                              id: failure.id,
+                              fileName: failure.fileName,
+                              canRetry: !!failure.canRetry,
+                            })
+                          }
                         >
-                          Reprocessar
+                          Informar senha
                         </Button>
+                      ) : (
+                        (failure.canRetry || automaticBatch.failedFile(failure.id)) && (
+                          <Button
+                            className="secondary"
+                            disabled={busy || detecting}
+                            onClick={async () => {
+                              if (failure.canRetry) {
+                                try {
+                                  await request(`/imports/jobs/${failure.id}/retry`, {
+                                    method: 'POST',
+                                  });
+                                  void jobs.refetch();
+                                } catch (cause) {
+                                  notices.error(
+                                    cause instanceof Error
+                                      ? cause.message
+                                      : 'Não foi possível reprocessar.',
+                                  );
+                                }
+                                return;
+                              }
+                              const file = automaticBatch.failedFile(failure.id);
+                              if (!file) return;
+                              setView('upload');
+                              void automaticBatch.analyze([file], '');
+                            }}
+                          >
+                            Reprocessar
+                          </Button>
+                        )
                       )}
                       <Button
                         className="secondary"
@@ -1202,6 +1256,59 @@ export function ImportsPage() {
               </EmptyState>
             )}
           </section>
+          <Modal
+            open={unlockJob !== null}
+            onOpenChange={(open) => {
+              if (!open) closeUnlock();
+            }}
+            title="Desbloquear arquivo"
+            description={unlockJob?.fileName}
+          >
+            {unlockJob && (
+              <FinanceForm
+                label={unlockJob.canRetry ? 'Continuar importação' : 'Selecionar arquivo'}
+                disabled={!unlockPassword}
+                onSubmit={async () => {
+                  if (unlockJob.canRetry) {
+                    await request(`/imports/jobs/${unlockJob.id}/retry`, {
+                      method: 'POST',
+                      body: jsonBody({ password: unlockPassword }),
+                    });
+                    automaticBatch.forgetJob(unlockJob.id);
+                    setView('history');
+                    void jobs.refetch();
+                  } else {
+                    setView('upload');
+                    automaticSelection.current = true;
+                    batchPassword.current = unlockPassword;
+                    batchCpf.current = '';
+                    input.current?.click();
+                  }
+                  closeUnlock();
+                }}
+              >
+                <label>
+                  Senha do arquivo
+                  <input
+                    type="password"
+                    autoComplete="off"
+                    maxLength={128}
+                    required
+                    value={unlockPassword}
+                    onChange={(event) => setUnlockPassword(event.target.value)}
+                  />
+                </label>
+                <p className="field-help">
+                  Para arquivos do C6, tente os 6 primeiros dígitos do CPF do titular.
+                </p>
+                {!unlockJob.canRetry && (
+                  <p className="field-help">
+                    O original expirou. Selecione o mesmo arquivo para continuar.
+                  </p>
+                )}
+              </FinanceForm>
+            )}
+          </Modal>
         </>
       )}
     </div>

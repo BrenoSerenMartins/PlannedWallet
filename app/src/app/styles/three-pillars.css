@@ -382,8 +382,7 @@
 }
 :root[data-ui='bento'] body .page-content .planning-page .planning-comparison dd,
 :root[data-ui='bento'] body .page-content .planning-page .planning-difference,
-:root[data-ui='bento'] body .page-content .card-projection,
-:root[data-ui='bento'] body .page-content .card-bill-stats strong {
+:root[data-ui='bento'] body .page-content .card-projection {
   font-variant-numeric: tabular-nums;
 }
 :root[data-ui='bento'] body .page-content .planning-page .planning-sections {
@@ -2010,71 +2009,12 @@
   box-sizing: border-box;
 }
 
-:root[data-ui='bento'] body .page-content .cards-page .card-bill-stats > div {
-  grid-template-rows: minmax(44px, auto) auto;
-  align-content: start;
-  gap: 4px;
-  text-align: left;
-}
-:root[data-ui='bento'] body .page-content .cards-page .card-bill-stats .card-bill-stat-label {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  min-width: 0;
-}
-.card-bill-stat-label > span {
-  min-width: 0;
-  line-height: 1.2;
-}
-.card-bill-stat-label > button {
-  flex-shrink: 0;
-}
-:root[data-ui='bento'] body .page-content .cards-page .card-bill-stats strong {
-  align-self: start;
-  font-size: clamp(1.125rem, 2.4vw, 1.75rem);
-  line-height: 1.2;
-}
-@media (min-width: 1024px) {
-  :root[data-ui='bento'] body .page-content .cards-page .card-detail {
-    container: bill-detail / inline-size;
-  }
-  :root[data-ui='bento'] body .page-content .cards-page .card-bill-stats {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 12px;
-  }
-  :root[data-ui='bento'] body .page-content .cards-page .card-bill-stats > div {
-    padding-inline: 8px;
-  }
-  :root[data-ui='bento'] body .page-content .cards-page .card-bill-stats strong {
-    font-size: 1.125rem;
-    font-weight: 700;
-    overflow-wrap: normal;
-    white-space: nowrap;
-    font-variant-numeric: tabular-nums;
-  }
-}
-@container bill-detail (min-width: 46rem) {
-  :root[data-ui='bento'] body .page-content .cards-page .card-bill-stats {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
-}
-@media (min-width: 1280px) {
-  :root[data-ui='bento'] body .page-content .cards-page .card-bill-stats strong {
-    font-size: 1.25rem;
-  }
-}
 @media (max-width: 600px) {
   :root[data-ui='bento'] body .page-content .cards-page .card-hud-tiles {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   :root[data-ui='bento'] body .page-content .cards-page .card-committed-tile {
     grid-column: 1 / -1;
-  }
-  :root[data-ui='bento'] body .page-content .cards-page .card-bill-stats > div {
-    padding: 10px;
-  }
-  :root[data-ui='bento'] body .page-content .cards-page .card-bill-stat-label > span {
-    font-size: 12px;
   }
 }
 

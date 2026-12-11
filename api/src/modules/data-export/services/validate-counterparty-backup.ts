@@ -23,6 +23,7 @@ export function validateCounterpartyBackup(b: BackupPayload, unique: (id: string
   const agents = new Map(data.agents.map((a) => [a?.id, a])),
     accounts = new Map(b.accounts.map((a) => [a.id, a])),
     categories = new Map(b.categories.map((c) => [c.id, c]));
+  const cards = new Set(Array.isArray(b.cards?.cards) ? b.cards.cards.map((card) => card?.id) : []);
   for (const a of data.agents) {
     if (
       !a ||
@@ -30,6 +31,7 @@ export function validateCounterpartyBackup(b: BackupPayload, unique: (id: string
       !a.name.trim() ||
       a.name.length > 150 ||
       typeof a.enabled !== 'boolean' ||
+      (a.paymentCardId != null && !cards.has(a.paymentCardId)) ||
       !Number.isSafeInteger(a.version) ||
       a.version < 1
     )

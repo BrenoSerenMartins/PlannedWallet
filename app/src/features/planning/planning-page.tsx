@@ -15,6 +15,7 @@ import { PlanningSummary } from './components/planning-summary';
 import { BudgetSection } from './components/budget-section';
 import { PlanForm } from './components/plan-form';
 import { CopyPlanDialog } from './components/copy-plan-dialog';
+import { PlanningTour } from './components/planning-tour';
 import './planning.css';
 export function PlanningPage() {
   const [params] = useSearchParams();
@@ -32,7 +33,7 @@ function MonthlyBudgetPage() {
   const setMonth = (value: string) => {
     if (validMonth(value)) setParams({ month: value });
   };
-  const [dialog, setDialog] = useState<'edit' | 'copy' | null>(null);
+  const [dialog, setDialog] = useState<'edit' | 'copy' | 'tour' | null>(null);
   const { success: setMessage } = useNotifications();
   const { query, save, copy } = useMonthlyPlan(month);
   const { available: canCopyPrevious } = usePreviousMonthlyPlan(month);
@@ -83,6 +84,9 @@ function MonthlyBudgetPage() {
                       Copiar mês anterior
                     </button>
                   )}
+                  <button type="button" onClick={() => setDialog('tour')}>
+                    Ver tour do planejamento
+                  </button>
                 </ActionMenu>
               }
             />
@@ -128,6 +132,7 @@ function MonthlyBudgetPage() {
             >
               {dialog === 'edit' && <PlanForm plan={plan} onSave={save} onSaved={saved} />}
             </Modal>
+            {dialog === 'tour' && <PlanningTour onClose={() => setDialog(null)} />}
             <Modal
               open={dialog === 'copy'}
               onOpenChange={(open) => !open && setDialog(null)}

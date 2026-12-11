@@ -1376,6 +1376,33 @@
         "tags": ["Counterparties"]
       }
     },
+    "/v1/counterparties/{id}/payment-card": {
+      "put": {
+        "operationId": "CounterpartiesController_paymentCard",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CounterpartyPaymentCardDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": ["Counterparties"]
+      }
+    },
     "/v1/counterparties/{id}/identifiers": {
       "post": {
         "operationId": "CounterpartiesController_link",
@@ -2253,7 +2280,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/RecognitionSelectionDto"
+                "$ref": "#/components/schemas/RecognitionPreviewInputDto"
               }
             }
           }
@@ -3582,6 +3609,82 @@
         "tags": ["Workspaces"]
       }
     },
+    "/v1/workspaces/{id}/onboarding": {
+      "post": {
+        "operationId": "WorkspacesController_completeOnboarding",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompleteWorkspaceOnboardingDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceResourceDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": ["Workspaces"]
+      }
+    },
+    "/v1/workspaces/{id}/privacy": {
+      "get": {
+        "operationId": "WorkspacesController_privacy",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": ["Workspaces"]
+      },
+      "put": {
+        "operationId": "WorkspacesController_changePrivacy",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkspacePrivacyDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": ["Workspaces"]
+      }
+    },
     "/v1/workspaces/{id}/members": {
       "get": {
         "operationId": "SharingController_members",
@@ -3742,6 +3845,68 @@
           }
         ],
         "tags": ["Workspace sharing"]
+      }
+    },
+    "/v1/tours": {
+      "get": {
+        "operationId": "ToursController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TourProgressDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": ["Workspaces"]
+      },
+      "put": {
+        "operationId": "ToursController_record",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordToursDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TourProgressDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": ["Workspaces"]
       }
     }
   },
@@ -5368,6 +5533,10 @@
       "CounterpartyResourceDto": {
         "type": "object",
         "properties": {
+          "paymentCardId": {
+            "type": "string",
+            "nullable": true
+          },
           "id": {
             "type": "string"
           },
@@ -5435,6 +5604,16 @@
           }
         },
         "required": ["counterpartyId", "name", "reason"]
+      },
+      "CounterpartyPaymentCardDto": {
+        "type": "object",
+        "properties": {
+          "cardId": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": ["cardId"]
       },
       "CounterpartyIdentifierDto": {
         "type": "object",
@@ -6191,6 +6370,14 @@
       "RecognitionChoiceDto": {
         "type": "object",
         "properties": {
+          "categoryId": {
+            "type": "string",
+            "nullable": true
+          },
+          "transactionType": {
+            "type": "string",
+            "enum": ["income", "expense"]
+          },
           "signature": {
             "type": "string"
           },
@@ -6258,13 +6445,31 @@
         },
         "required": ["items", "scanned"]
       },
-      "RecognitionSelectionDto": {
+      "RecognitionCategoryOverrideDto": {
+        "type": "object",
+        "properties": {
+          "signature": {
+            "type": "string"
+          },
+          "categoryId": {
+            "type": "string"
+          }
+        },
+        "required": ["signature", "categoryId"]
+      },
+      "RecognitionPreviewInputDto": {
         "type": "object",
         "properties": {
           "signatures": {
             "type": "array",
             "items": {
               "type": "string"
+            }
+          },
+          "categoryOverrides": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RecognitionCategoryOverrideDto"
             }
           }
         },
@@ -6284,6 +6489,18 @@
           }
         },
         "required": ["id", "items"]
+      },
+      "RecognitionSelectionDto": {
+        "type": "object",
+        "properties": {
+          "signatures": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": ["signatures"]
       },
       "PlanningOpeningDto": {
         "type": "object",
@@ -7855,6 +8072,9 @@
       "WorkspaceResourceDto": {
         "type": "object",
         "properties": {
+          "onboardingPending": {
+            "type": "boolean"
+          },
           "role": {
             "type": "string",
             "enum": ["owner", "editor", "reader"]
@@ -7880,6 +8100,9 @@
       "TrashedWorkspaceResourceDto": {
         "type": "object",
         "properties": {
+          "onboardingPending": {
+            "type": "boolean"
+          },
           "role": {
             "type": "string",
             "enum": ["owner", "editor", "reader"]
@@ -7932,6 +8155,30 @@
           }
         },
         "required": ["name", "description", "color"]
+      },
+      "CompleteWorkspaceOnboardingDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "encrypted": {
+            "type": "boolean"
+          },
+          "tourOutcome": {
+            "type": "string",
+            "enum": ["completed", "skipped"]
+          }
+        }
+      },
+      "WorkspacePrivacyDto": {
+        "type": "object",
+        "properties": {
+          "encrypted": {
+            "type": "boolean"
+          }
+        },
+        "required": ["encrypted"]
       },
       "MemberDto": {
         "type": "object",
@@ -7996,6 +8243,35 @@
           }
         },
         "required": ["token"]
+      },
+      "TourProgressDto": {
+        "type": "object",
+        "properties": {
+          "tourId": {
+            "type": "string"
+          },
+          "outcome": {
+            "type": "string",
+            "enum": ["completed", "skipped"]
+          }
+        },
+        "required": ["tourId", "outcome"]
+      },
+      "RecordToursDto": {
+        "type": "object",
+        "properties": {
+          "tourIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "outcome": {
+            "type": "string",
+            "enum": ["completed", "skipped"]
+          }
+        },
+        "required": ["tourIds", "outcome"]
       }
     }
   }

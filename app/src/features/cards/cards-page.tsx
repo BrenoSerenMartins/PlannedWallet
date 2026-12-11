@@ -485,39 +485,35 @@ export function CardsPage() {
                     </section>
                     {bill ? (
                       <>
-                        <div className="card-bill-stats">
+                        <dl className="card-bill-stats" aria-label="Resumo da fatura">
                           <div>
-                            <span className="card-bill-stat-label">
+                            <dt>
                               <span>Total da fatura</span>
                               {billTotalAction}
-                            </span>
-                            <strong>{value(bill.total)}</strong>
+                            </dt>
+                            <dd>{value(bill.total)}</dd>
                           </div>
                           <div>
-                            <span className="card-bill-stat-label">
-                              <span>Pagamentos</span>
-                            </span>
-                            <strong>{value(bill.paid)}</strong>
+                            <dt>Pagamentos</dt>
+                            <dd>{value(bill.paid)}</dd>
                           </div>
                           <div>
-                            <span className="card-bill-stat-label">
+                            <dt>
                               <span>Créditos aplicados</span>
                               <HelpTip
                                 label="Créditos aplicados na fatura"
                                 text="Créditos de devoluções ou de outras faturas podem abater esta cobrança. O valor aplicado já está considerado no saldo a pagar."
                               />
-                            </span>
-                            <strong>{value(bill.creditApplied)}</strong>
+                            </dt>
+                            <dd>{value(bill.creditApplied)}</dd>
                           </div>
                           <div>
-                            <span className="card-bill-stat-label">
-                              <span>A pagar</span>
-                            </span>
-                            <strong className={bill.remaining > 0 ? 'negative' : ''}>
+                            <dt>A pagar</dt>
+                            <dd className={bill.remaining > 0 ? 'negative' : undefined}>
                               {value(bill.remaining)}
-                            </strong>
+                            </dd>
                           </div>
-                        </div>
+                        </dl>
                         <div className="card-bill-status">
                           <span className={`bill-state state-${bill.state}`}>
                             {states[bill.state]}

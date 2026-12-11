@@ -379,39 +379,11 @@ body .page-content .cards-page .card-detail {
 body .page-content .cards-page .card-detail > .section-heading {
   padding-inline: 0;
 }
-body .page-content .cards-page .card-bill-stats {
-  border: 0;
-  gap: 0;
-  padding-block: 24px;
-}
-body .page-content .cards-page .card-bill-stats > div {
-  position: relative;
-  text-align: center;
-  padding: 12px 16px;
-}
-body .page-content .cards-page .card-bill-stats > div + div::before {
-  content: '';
-  position: absolute;
-  pointer-events: none;
-  left: 0;
-  top: 10%;
-  bottom: 10%;
-  width: 1px;
-  background: var(--rule-vertical);
-}
-body .page-content .cards-page .card-bill-stats strong {
-  font-size: clamp(24px, 2.8vw, 34px);
-  font-weight: 400;
-  letter-spacing: -0.8px;
-}
 body .page-content .cards-page .card-entry-list > li {
   border-bottom: 0;
   background: var(--rule-horizontal) bottom / 100% 1px no-repeat;
 }
 @media (max-width: 600px) {
-  body .page-content .cards-page .card-bill-stats > div:nth-child(3)::before {
-    display: none;
-  }
   body .page-content .cards-page .credit-selector-item {
     padding: 18px 12px;
   }

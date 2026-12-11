@@ -189,6 +189,10 @@ export function useAutomaticImportBatch(onComplete: () => void) {
     automatic,
     changeAutomatic,
     stop,
+    forgetJob: (id: string) => {
+      failedFiles.current.delete(id);
+      setRows((current) => current.filter((row) => row.jobId !== id));
+    },
     failedFile: (id: string) => failedFiles.current.get(id),
     reviewCredentials: () => ({ password: password.current, cpf: cpfSecret.current }),
   };

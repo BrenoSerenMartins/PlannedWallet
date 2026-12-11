@@ -8,7 +8,7 @@ import { Plus } from 'lucide-react';
 import './counterparties.css';
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import type { Account, Category, Counterparty } from '../../shared/api/resources';
+import type { Account, CardsSummary, Category, Counterparty } from '../../shared/api/resources';
 import { jsonBody, request } from '../../shared/api/client';
 import { Button, EmptyState, ErrorState, Loading, Modal } from '../../shared/ui/primitives';
 import { CounterpartyPanel } from './components/counterparty-panel';
@@ -32,6 +32,10 @@ export function CounterpartiesPage() {
   const categories = useQuery({
     queryKey: ['counterparty-categories'],
     queryFn: () => request<Category[]>('/categories'),
+  });
+  const cards = useQuery({
+    queryKey: ['counterparty-payment-cards'],
+    queryFn: () => request<CardsSummary>('/cards'),
   });
   async function save(
     path: string,
@@ -73,7 +77,7 @@ export function CounterpartiesPage() {
   if (agents.isPending) return <Loading />;
   if (agents.isError) return <ErrorState error={agents.error} />;
   const filtered = agents.data.filter((a) => {
-    const automated = a.enabled && a.rules.some((r) => r.enabled);
+    const automated = a.enabled && (a.rules.some((r) => r.enabled) || a.paymentCardId);
     return (
       (ruleFilter === 'all' || (ruleFilter === 'automated' ? automated : !automated)) &&
       [a.name, ...a.identifiers.map((i) => i.value)].some((value) =>
@@ -83,7 +87,7 @@ export function CounterpartiesPage() {
   });
   return (
     <div className="counterparties-page">
-      <PageHeader route title="Pessoas e estabelecimentos" />
+      <PageHeader route title="Pessoas e empresas" />
 
       <div className="directory-toolbar">
         <IconAction
@@ -176,11 +180,15 @@ export function CounterpartiesPage() {
       </Modal>
       {filtered.map((agent) => (
         <CounterpartyPanel
-          key={`${agent.id}-${agent.version}`}
+          key={agent.id}
           agent={agent}
           accounts={accounts.data ?? []}
           categories={categories.data ?? []}
           busy={busy}
+          cards={cards.data?.cards?.filter((card) => !card.archived) ?? []}
+          onPaymentCardChange={(cardId) =>
+            void save(`/counterparties/${agent.id}/payment-card`, 'PUT', { cardId })
+          }
           rename={(name) =>
             void save(
               `/counterparties/${agent.id}`,

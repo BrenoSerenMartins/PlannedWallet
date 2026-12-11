@@ -81,6 +81,15 @@ export interface CardForecast {
 }
 export const CARDS_BACKUP = Symbol('CARDS_BACKUP');
 export const WEALTH_BACKUP = Symbol('WEALTH_BACKUP');
+export interface CardsBackup<T> extends ManagedBackup<T> {
+  restoreManaged(
+    data: T,
+    accounts: Map<string, string>,
+    categories: Map<string, string>,
+    transactions: Map<string, string>,
+    paymentCounterparties?: { counterpartyId: string; cardId: string }[],
+  ): Promise<void>;
+}
 export interface ManagedBackup<T = unknown> {
   exportManaged(): Promise<T>;
   restoreManaged(

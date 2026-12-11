@@ -1,6 +1,7 @@
 import type { TransactionInput } from './index.js';
 export type SourceKind = 'manual' | 'account_statement' | 'settlement' | 'benefit_statement';
 export interface CounterpartyRecord {
+  paymentCardId?: string | null;
   id: string;
   name: string;
   enabled: boolean;

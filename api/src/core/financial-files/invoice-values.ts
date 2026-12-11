@@ -2,6 +2,9 @@ import { UnprocessableEntityException } from '@nestjs/common';
 import { dateOnly } from '../rest/index.js';
 import type { CardInvoiceLine, ParsedCardInvoice } from './card-invoice-reader.js';
 
+export const estimatedInstallmentYearWarning =
+  'O ano da compra parcelada sem data completa foi estimado. Confira antes de confirmar.';
+
 export function money(raw: string) {
   const token = raw.replace(/\s|R\$/gi, '').trim();
   const negative = token.startsWith('(') && token.endsWith(')');

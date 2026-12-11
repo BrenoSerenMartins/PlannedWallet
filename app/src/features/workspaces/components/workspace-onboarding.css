@@ -2,122 +2,23 @@
 .workspace-onboarding p {
   margin: 0;
 }
-
 .workspace-onboarding p {
-  margin-top: 6px;
   color: var(--muted);
 }
-
-.workspace-onboarding-progress {
-  display: flex;
-  gap: var(--compact-gap);
-}
-
-.workspace-onboarding-progress span {
-  flex: 1;
-  height: 3px;
-  border-radius: var(--radius-pill, 9999px);
-  background: var(--border);
-}
-
-.workspace-onboarding-progress span[data-current='true'],
-.workspace-onboarding-guide svg {
-  color: var(--accent);
-}
-
-.workspace-onboarding-progress span[data-current='true'] {
-  background: var(--accent);
-}
-
-.workspace-onboarding-guide,
-.workspace-onboarding-shortcuts {
-  display: grid;
-  gap: var(--compact-gap);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.workspace-onboarding-guide li,
 .workspace-onboarding-control,
 .workspace-onboarding-actions {
   display: flex;
   align-items: center;
   gap: var(--compact-gap);
 }
-
-.workspace-onboarding-guide svg,
 .workspace-onboarding-control svg {
   flex: none;
+  color: var(--accent);
 }
-
 .workspace-onboarding-actions {
   flex-wrap: wrap;
   justify-content: flex-end;
 }
-
 .workspace-onboarding-actions > :first-child {
   margin-inline-end: auto;
-}
-
-.workspace-tour-demo {
-  display: grid;
-  gap: 10px;
-  min-width: 0;
-  padding: 12px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  background: var(--surface-soft);
-}
-
-.workspace-tour-demo-label,
-.workspace-tour-demo small {
-  display: block;
-  color: var(--muted);
-  font-size: var(--text-meta, 0.75rem);
-}
-
-.workspace-tour-demo-row {
-  display: flex;
-  align-items: center;
-  gap: var(--compact-gap);
-  min-width: 0;
-}
-
-.workspace-tour-demo-row > div {
-  flex: 1;
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.workspace-tour-demo-row > svg {
-  flex: none;
-  color: var(--accent);
-}
-
-.workspace-tour-demo-list {
-  display: grid;
-  gap: 8px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.workspace-tour-demo-amount {
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
-}
-
-.workspace-tour-demo > .button {
-  justify-self: start;
-}
-
-.workspace-tour-demo-fields {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--compact-gap);
-}
-
-.workspace-tour-demo-fields input {
-  min-width: 0;
 }

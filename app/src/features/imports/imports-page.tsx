@@ -1,3 +1,4 @@
+import { demoMode } from '../../shared/api/demo-mode';
 import { CheckboxField } from '../../shared/ui/controls/checkbox-field';
 import { useNotifications } from '../../shared/feedback/notification-provider';
 import { needsPdfPassword } from '../../shared/api/pdf-password';
@@ -548,6 +549,12 @@ export function ImportsPage() {
             <AutomaticImportBatch
               batch={automaticBatch}
               onSelect={(password, cpf) => {
+                if (demoMode) {
+                  void import('../../app/tour/demo-api').then(({ createDemoStatement }) =>
+                    automaticBatch.analyze([createDemoStatement()], ''),
+                  );
+                  return;
+                }
                 automaticSelection.current = true;
                 batchPassword.current = password;
                 batchCpf.current = cpf;

@@ -67,7 +67,11 @@ export function CopyPlanDialog({
           {error}
         </p>
       )}
-      <Button disabled={busy || !navigator.onLine} onClick={() => void confirm()}>
+      <Button
+        data-tour="confirm-copy"
+        disabled={busy || !navigator.onLine}
+        onClick={() => void confirm()}
+      >
         {busy ? 'Copiando…' : 'Confirmar cópia do planejamento'}
       </Button>
     </div>

@@ -81,12 +81,12 @@ body .forecast-compact {
 body .accounts-page .accounts-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 14px;
+  gap: calc(2 * var(--compact-gap));
 }
 .account-list-caption {
   color: var(--muted);
-  font-size: 12px;
-  margin-bottom: 2px;
+  font-size: var(--text-meta, 0.75rem);
+  margin: 0;
 }
 .account-record {
   overflow: hidden;
@@ -488,13 +488,6 @@ body .accounts-page .page-header .area-navigation {
   margin: 0;
   border: 0;
   padding: 0;
-}
-body .accounts-page .accounts-grid {
-  gap: 0;
-}
-body .accounts-page .account-list-caption {
-  margin: 16px 0 8px;
-  font-size: 11px;
 }
 body .accounts-page .account-record {
   border: 0;

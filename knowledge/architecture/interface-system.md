@@ -91,3 +91,5 @@ As barras de rolagem usam uma cor discreta derivada do texto do tema. Modais e s
 Alertas individuais atualizam a central imediatamente e são restaurados se a gravação falhar. O aviso de erro é exibido pela central de notificações do app. Marcar todas como lidas usa uma única operação por pessoa e espaço, com progresso apenas no botão. Abrir a central preserva o estado de leitura. Os detalhes do Extrato abrem com a linha já carregada e consultam dados adicionais em segundo plano. Ações que dependem de uma confirmação financeira ou de permissões aguardam a resposta da operação. A atualização de outras consultas segue depois, sem segurar o formulário.
 
 O resumo da fatura mantém os ícones junto dos rótulos e alinha os valores por linha. O número de colunas depende da largura real do painel do cartão.
+
+Minhas contas usa o token de espaçamento compacto para separar cartões e organizar os filtros. Em telas estreitas, o filtro de tipo ocupa uma segunda linha. Os filtros de Compromissos usam a mesma altura e a busca fica acima dos seletores no mobile. Em Patrimônio e Ajustes, o espaçamento entre blocos é definido pelo layout da página.

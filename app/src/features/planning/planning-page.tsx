@@ -15,7 +15,8 @@ import { PlanningSummary } from './components/planning-summary';
 import { BudgetSection } from './components/budget-section';
 import { PlanForm } from './components/plan-form';
 import { CopyPlanDialog } from './components/copy-plan-dialog';
-import { PlanningTour } from './components/planning-tour';
+import { useTourLauncher } from '../../app/tour/tour-launcher';
+import { demoMode } from '../../shared/api/demo-mode';
 import './planning.css';
 export function PlanningPage() {
   const [params] = useSearchParams();
@@ -33,7 +34,8 @@ function MonthlyBudgetPage() {
   const setMonth = (value: string) => {
     if (validMonth(value)) setParams({ month: value });
   };
-  const [dialog, setDialog] = useState<'edit' | 'copy' | 'tour' | null>(null);
+  const [dialog, setDialog] = useState<'edit' | 'copy' | null>(null);
+  const startTour = useTourLauncher();
   const { success: setMessage } = useNotifications();
   const { query, save, copy } = useMonthlyPlan(month);
   const { available: canCopyPrevious } = usePreviousMonthlyPlan(month);
@@ -69,6 +71,7 @@ function MonthlyBudgetPage() {
                   <button
                     type="button"
                     disabled={!navigator.onLine}
+                    data-tour="edit-plan"
                     onClick={() => setDialog('edit')}
                   >
                     <Pencil size={16} />
@@ -78,15 +81,18 @@ function MonthlyBudgetPage() {
                     <button
                       type="button"
                       disabled={!navigator.onLine}
+                      data-tour="copy-plan"
                       onClick={() => setDialog('copy')}
                     >
                       <Copy size={16} />
                       Copiar mês anterior
                     </button>
                   )}
-                  <button type="button" onClick={() => setDialog('tour')}>
-                    Ver tour do planejamento
-                  </button>
+                  {!demoMode && (
+                    <button type="button" onClick={() => startTour('planning')}>
+                      Ver tour do planejamento
+                    </button>
+                  )}
                 </ActionMenu>
               }
             />
@@ -132,7 +138,6 @@ function MonthlyBudgetPage() {
             >
               {dialog === 'edit' && <PlanForm plan={plan} onSave={save} onSaved={saved} />}
             </Modal>
-            {dialog === 'tour' && <PlanningTour onClose={() => setDialog(null)} />}
             <Modal
               open={dialog === 'copy'}
               onOpenChange={(open) => !open && setDialog(null)}

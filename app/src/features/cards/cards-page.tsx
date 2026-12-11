@@ -179,6 +179,7 @@ export function CardsPage() {
                 {!all.length && (
                   <Button
                     className="compact"
+                    data-tour="new-card"
                     onClick={() => setDialog({ kind: 'new' })}
                     disabled={!navigator.onLine}
                   >
@@ -282,6 +283,7 @@ export function CardsPage() {
                       <button
                         type="button"
                         className="credit-card-new physical-card-face"
+                        data-tour="new-card"
                         onClick={() => setDialog({ kind: 'new' })}
                         disabled={!navigator.onLine}
                       >

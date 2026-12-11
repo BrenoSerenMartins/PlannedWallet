@@ -18,6 +18,7 @@ export function configureApp(app: INestApplication) {
           imgSrc: ["'self'", 'data:'],
           fontSrc: ["'self'"],
           workerSrc: ["'self'", 'blob:'],
+          frameSrc: ["'self'"],
         },
       },
     }),

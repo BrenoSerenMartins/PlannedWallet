@@ -132,7 +132,7 @@ export function PlanForm({
         />
         {!!plan.cardBills?.length && (
           <fieldset className="plan-fields plan-card-choices">
-            <legend>Faturas que vou pagar neste mês</legend>
+            <legend data-tour="plan-bills">Faturas que vou pagar neste mês</legend>
             <div className="inline-actions field-help">
               Sem valor manual, a previsão acompanha a fatura.
               <HelpTip

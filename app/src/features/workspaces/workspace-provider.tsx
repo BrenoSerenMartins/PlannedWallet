@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '../auth/auth-provider';
 import { request, jsonBody } from '../../shared/api/client';
 import { setRequestWorkspace } from '../../shared/api/workspace-selection';
+import { demoWorkspaceId } from '../../shared/api/workspace-selection';
 import type { Workspace } from '../../shared/api/resources';
 interface WorkspaceContextValue {
   workspaces: Workspace[];
@@ -95,6 +96,37 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
             previous?.map((item) => (item.id === workspace.id ? workspace : item)),
           ),
         reload: () => void query.refetch(),
+      }}
+    >
+      {children}
+    </WorkspaceContext.Provider>
+  );
+}
+export function DemoWorkspaceProvider({ children }: { children: ReactNode }) {
+  const workspace: Workspace = {
+    id: demoWorkspaceId,
+    name: 'Demonstração',
+    description: '',
+    color: '#d4af37',
+    role: 'owner',
+    isDefault: true,
+  };
+  const unavailable = async (): Promise<never> => {
+    throw new Error('Gerencie seus espaços fora do tour.');
+  };
+  return (
+    <WorkspaceContext.Provider
+      value={{
+        workspaces: [workspace],
+        active: workspace,
+        loading: false,
+        error: null,
+        select() {},
+        reload() {},
+        updateWorkspace() {},
+        create: unavailable,
+        archive: unavailable,
+        restore: unavailable,
       }}
     >
       {children}

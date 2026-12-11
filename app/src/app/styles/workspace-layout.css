@@ -537,6 +537,58 @@
   overflow-x: auto;
   scrollbar-width: none;
 }
+:root[data-ui='bento'] body .accounts-page .account-directory-toolbar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(11rem, 16rem) auto;
+  gap: var(--compact-gap);
+  padding-block: 0;
+  margin-block-end: calc(3 * var(--compact-gap));
+}
+:root[data-ui='bento'] body .accounts-page .account-directory-toolbar::after {
+  content: none;
+}
+:root[data-ui='bento']
+  body
+  .accounts-page
+  .account-directory-toolbar
+  > :is(.search-field, .account-type-filter) {
+  min-width: 0;
+  width: 100%;
+}
+:root[data-ui='bento'] body .accounts-page .account-directory-toolbar > .quiet-action {
+  grid-area: 1 / 3;
+}
+:root[data-ui='bento'] body .accounts-page .account-record {
+  padding: clamp(12px, 2vw, 20px);
+}
+:root[data-ui='bento'] body .accounts-page .account-record-main {
+  padding-block: 0 var(--compact-gap);
+}
+:root[data-ui='bento'] body .accounts-page .account-record-actions {
+  padding-block: 0;
+  border-top: 1px solid var(--border);
+}
+:root[data-ui='bento'] body .accounts-page .account-record-value > span {
+  letter-spacing: normal;
+}
+@media (max-width: 600px) {
+  :root[data-ui='bento'] body .accounts-page .account-directory-toolbar {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  :root[data-ui='bento'] body .accounts-page .account-directory-toolbar > .search-field {
+    grid-area: 1 / 1;
+  }
+  :root[data-ui='bento'] body .accounts-page .account-directory-toolbar > .quiet-action {
+    grid-area: 1 / 2;
+  }
+  :root[data-ui='bento'] body .accounts-page .account-directory-toolbar > .account-type-filter {
+    grid-area: 2 / 1 / auto / -1;
+  }
+  :root[data-ui='bento'] body .accounts-page .account-record-value strong {
+    font-size: var(--text-title);
+    line-height: 1.35;
+  }
+}
 .card-wallet-column {
   display: grid;
   align-content: start;
@@ -798,15 +850,45 @@
   font-variant-numeric: tabular-nums;
 }
 
+:root[data-ui='bento'] body .page-content .commitment-filters {
+  display: grid;
+  grid-template-columns: minmax(9rem, 1fr) minmax(0, 2fr) minmax(9rem, 1fr);
+  gap: var(--compact-gap);
+  align-items: stretch;
+}
+:root[data-ui='bento'] body .page-content .commitment-filters > label {
+  min-width: 0;
+  margin: 0;
+}
+:root[data-ui='bento']
+  body
+  .page-content
+  .commitment-filters
+  :is(.select-field, .select-trigger, input) {
+  height: 100%;
+}
+:root[data-ui='bento'] body .page-content .commitment-filters .select-trigger > span {
+  white-space: nowrap;
+}
+:root[data-ui='bento'] body .wealth-page > .wealth-summary-flat {
+  margin-block-end: 0;
+}
+:root[data-ui='bento'] body .wealth-page > .section-heading {
+  margin: 0;
+  padding: 0;
+}
+:root[data-ui='bento'] body .settings-page .settings-panel-stack {
+  display: grid;
+  justify-items: start;
+  gap: var(--compact-gap);
+}
+:root[data-ui='bento'] body .settings-page .settings-panel-stack > :is(h2, p) {
+  margin: 0;
+}
+
 @media (max-width: 767px) {
   :root[data-ui='bento'] body .page-content .commitment-filters {
-    display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 8px;
-  }
-  :root[data-ui='bento'] body .page-content .commitment-filters > label {
-    width: 100%;
-    min-width: 0;
   }
   :root[data-ui='bento'] body .page-content .commitment-filters > .commitment-search {
     grid-column: 1 / -1;

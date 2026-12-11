@@ -10,6 +10,7 @@ import {
 } from 'react';
 import { AlertCircle, ArrowUpRight, Wallet, Sun, Moon, Monitor, X } from 'lucide-react';
 import * as Dialog from '@radix-ui/react-dialog';
+import { demoMode } from '../api/demo-mode';
 import { useTheme } from '../../app/providers/theme-provider';
 export function Logo() {
   return (
@@ -206,6 +207,7 @@ export function Modal({
               </Dialog.Close>
             </Tooltip>
           </div>
+          {demoMode && <div data-tour-dialog-slot />}
           <div className="dialog-body">{children}</div>
         </Dialog.Content>
       </Dialog.Portal>

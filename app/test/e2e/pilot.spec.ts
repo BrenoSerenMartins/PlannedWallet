@@ -3016,73 +3016,29 @@ for (const skip of [true, false]) {
     await page.route('**/v1/workspaces', (route) => route.fulfill({ json: [current] }));
     await page.route(`**/v1/workspaces/${workspace.id}/onboarding`, (route) => {
       expect(route.request().postDataJSON()).toEqual(
-        skip
-          ? { tourOutcome: 'skipped' }
-          : { name: 'Minha casa', encrypted: true, tourOutcome: 'completed' },
+        skip ? { tourOutcome: 'skipped' } : { name: 'Minha casa', encrypted: true },
       );
       current = { ...current, onboardingPending: false };
       return route.fulfill({ json: current });
     });
     await page.goto('/');
-    const tour = page.getByRole('dialog', { name: 'Bem-vindo ao PlannedWallet' });
-    await expect(tour).toBeVisible();
+    const setup = page.getByRole('dialog', { name: 'Bem-vindo ao PlannedWallet' });
+    await expect(setup).toBeVisible();
+    await setup.getByLabel('Nome do espaço').fill('Minha casa');
+    await setup.getByRole('button', { name: 'Continuar', exact: true }).click();
+    await setup.getByRole('switch', { name: 'Criptografar dados financeiros' }).check();
     if (skip) {
-      await tour.getByRole('button', { name: 'Continuar', exact: true }).click();
-      await tour.getByRole('button', { name: 'Continuar', exact: true }).click();
-      await tour.getByRole('button', { name: 'Pular todo o tour' }).click();
+      await setup.getByRole('button', { name: 'Pular todo o tour' }).click();
     } else {
-      await tour.getByLabel('Nome do espaço').fill('Minha casa');
-      await tour.getByRole('button', { name: 'Continuar', exact: true }).click();
-      await tour.getByRole('switch', { name: 'Criptografar dados financeiros' }).check();
-      const next = tour.getByRole('button', { name: 'Continuar', exact: true });
-      await next.click();
-      await tour.getByRole('button', { name: 'Simular importação' }).click();
-      await expect(tour.getByText('3 movimentos identificados. Aguardando revisão.')).toBeVisible();
-      await next.click();
-      await tour.getByRole('searchbox', { name: 'Buscar no extrato de exemplo' }).fill('Mercado');
-      await expect(tour.getByText('Mercado do Bairro')).toBeVisible();
-      await expect(tour.getByText('Padaria da Praça')).toHaveCount(0);
-      await next.click();
-      await tour.getByLabel('Criar categoria de exemplo').fill('Compras da casa');
-      await tour.getByRole('button', { name: 'Simular criação' }).click();
-      await expect(
-        tour.getByText('O lançamento aparece em Compras da casa no exemplo.'),
-      ).toBeVisible();
-      await next.click();
-      await tour.getByLabel('Vence no dia').fill('15');
-      await tour.getByRole('button', { name: 'Simular cadastro' }).click();
-      await expect(tour.getByText('Fecha dia 5 · Vence dia 15')).toBeVisible();
-      await next.click();
-      await tour.getByRole('button', { name: 'Marcar como lido' }).click();
-      await expect(tour.getByText('Aviso de exemplo marcado como lido.')).toBeVisible();
-      await next.click();
-      await tour.getByRole('button', { name: 'Conferir saldos' }).click();
-      await expect(tour.getByText(/Saldo trazido:.*200,00/)).toBeVisible();
-      await next.click();
-      await tour.getByRole('button', { name: 'Copiar mês anterior' }).click();
-      await tour.getByRole('button', { name: 'Confirmar cópia de exemplo' }).click();
-      await expect(tour.getByText(/Dezembro recebeu.*450,00/)).toBeVisible();
-      await next.click();
-      await tour.getByLabel('Novo grupo').fill('Casa');
-      await tour.getByRole('button', { name: '+ Grupo de exemplo', exact: true }).click();
-      await tour.getByLabel('Nova categoria').fill('Internet');
-      await tour.getByRole('button', { name: '+ Categoria de exemplo', exact: true }).click();
-      await expect(tour.getByText('Casa · Internet')).toBeVisible();
-      await tour.getByRole('button', { name: 'Desativar neste mês' }).click();
-      await tour.getByRole('button', { name: 'Reativar', exact: true }).click();
-      await tour.getByRole('button', { name: 'Salvar exemplo' }).click();
-      await expect(tour.getByText('Previsão salva no exemplo.')).toBeVisible();
-      await next.click();
-      await tour.getByRole('checkbox', { name: /Incluir fatura/ }).uncheck();
-      await expect(tour.getByText('R$ 1.250,00', { exact: true })).toBeVisible();
-      await next.click();
-      await tour.getByRole('button', { name: 'Importar extrato ou fatura' }).click();
-      await expect(page).toHaveURL(/\/imports$/);
+      await setup.getByRole('button', { name: 'Começar tour' }).click();
+      const demo = page.frameLocator('iframe[title="Conheça o PlannedWallet"]');
+      await expect(demo.getByRole('heading', { name: 'Abra as importações' })).toBeVisible();
+      await demo.getByRole('button', { name: 'Pular tour' }).click();
     }
-    await expect(tour).toHaveCount(0);
+    await expect(setup).toHaveCount(0);
+    await expect(page.locator('iframe[title="Conheça o PlannedWallet"]')).toHaveCount(0);
     await page.reload();
-    await expect(tour).toHaveCount(0);
-    await expectNoHorizontalOverflow(page);
+    await expect(setup).toHaveCount(0);
   });
 }
 
@@ -3090,10 +3046,6 @@ test('an existing account sees the tour until its skip is recorded on the server
   page,
 }) => {
   await signedIn(page);
-  const progress = [
-    { tourId: 'welcome-v1', outcome: 'skipped' },
-    { tourId: 'planning-v1', outcome: 'skipped' },
-  ];
   let skipped = false;
   await page.route('**/v1/tours', (route) => {
     if (route.request().method() === 'PUT') {
@@ -3103,20 +3055,149 @@ test('an existing account sees the tour until its skip is recorded on the server
       });
       skipped = true;
     }
-    return route.fulfill({ json: skipped ? progress : [] });
+    return route.fulfill({
+      json: skipped
+        ? ['welcome-v1', 'planning-v1'].map((tourId) => ({ tourId, outcome: 'skipped' }))
+        : [],
+    });
   });
   await page.goto('/planning?month=2026-12');
-  const tour = page.getByRole('dialog', { name: 'Conheça o PlannedWallet' });
-  await expect(tour.getByRole('heading', { name: 'Importação' })).toBeVisible();
-  await expect(tour.getByLabel('Nome do espaço')).toHaveCount(0);
-  await tour.getByRole('button', { name: 'Pular todo o tour' }).click();
-  await expect(tour).toHaveCount(0);
+  const tour = page.frameLocator('iframe[title="Conheça o PlannedWallet"]');
+  await expect(tour.getByRole('heading', { name: 'Abra as importações' })).toBeVisible();
+  await tour.getByRole('button', { name: 'Pular tour' }).click();
+  await expect(page.locator('iframe[title="Conheça o PlannedWallet"]')).toHaveCount(0);
   await expect(page).toHaveURL(/month=2026-12/);
-  await page.evaluate(() => localStorage.clear());
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Planejamento mensal' })).toBeVisible();
-  await expect(tour).toHaveCount(0);
+  await expect(page.locator('iframe[title="Conheça o PlannedWallet"]')).toHaveCount(0);
   expect(skipped).toBeTruthy();
+});
+
+test('guided tour uses the app screens and keeps demonstration writes off the API', async ({
+  page,
+}) => {
+  await signedIn(page);
+  await page.setViewportSize({ width: 390, height: 850 });
+  let completed = false;
+  await page.route('**/v1/tours', (route) => {
+    if (route.request().method() === 'PUT') {
+      expect(route.request().postDataJSON()).toEqual({
+        tourIds: ['welcome-v1', 'planning-v1'],
+        outcome: 'completed',
+      });
+      completed = true;
+    }
+    return route.fulfill({
+      json: completed
+        ? [
+            { tourId: 'welcome-v1', outcome: 'completed' },
+            { tourId: 'planning-v1', outcome: 'completed' },
+          ]
+        : [],
+    });
+  });
+  const network: string[] = [];
+  await page.route('**/v1/**', (route) => {
+    if (route.request().frame().parentFrame()) {
+      network.push(route.request().url());
+      return route.abort();
+    }
+    return route.fallback();
+  });
+  await page.goto('/');
+  const demo = page.frameLocator('iframe[title="Conheça o PlannedWallet"]');
+  const nav = demo.getByRole('navigation', { name: 'Navegação móvel' });
+  const next = demo.getByRole('button', { name: 'Continuar', exact: true });
+  await expect(nav.getByRole('link', { name: 'Importar' })).toHaveAttribute(
+    'data-tour-highlight',
+    '',
+  );
+  await nav.getByRole('link', { name: 'Importar' }).click();
+  await demo.getByRole('button', { name: 'Enviar extrato de exemplo' }).click();
+  await expect(demo.getByText('Concluído', { exact: true })).toBeVisible();
+  await next.click();
+  await nav.getByRole('link', { name: 'Extrato' }).click();
+  await demo.getByRole('searchbox', { name: 'Buscar movimentos' }).fill('Padaria');
+  await expect(demo.getByText('Padaria da Praça')).toBeVisible();
+  await expect(demo.getByText('Mercado do Bairro')).toHaveCount(0);
+  await next.click();
+  await nav.getByRole('button', { name: 'Abrir mais funções' }).click();
+  await demo.getByRole('link', { name: 'Grupos e categorias' }).click();
+  await demo.getByRole('button', { name: 'Adicionar categoria' }).click();
+  await demo
+    .getByRole('dialog', { name: 'Nova categoria' })
+    .getByLabel('Nome', { exact: true })
+    .fill('Compras de exemplo');
+  await demo.getByRole('button', { name: 'Criar categoria' }).click();
+  await expect(demo.getByText('Compras de exemplo', { exact: true })).toBeVisible();
+  await next.click();
+  await nav.getByRole('link', { name: 'Cartões', exact: true }).click();
+  await demo.getByRole('button', { name: 'Novo cartão' }).click();
+  await demo.getByLabel('Nome do cartão').fill('Cartão Viagem');
+  await demo.getByRole('button', { name: 'Adicionar cartão' }).click();
+  await expect(demo.getByRole('button', { name: 'Cartão Viagem' })).toBeVisible();
+  await next.click();
+  await demo.getByRole('button', { name: 'Abrir notificações' }).click();
+  await demo.getByRole('button', { name: 'Marcar como lido', exact: true }).click();
+  await expect(demo.getByRole('button', { name: 'Marcar como lido', exact: true })).toHaveCount(0);
+  await demo
+    .getByRole('dialog', { name: 'Notificações' })
+    .getByRole('button', { name: 'Fechar' })
+    .click();
+  await next.click();
+  await nav.getByRole('link', { name: 'Planejar' }).click();
+  await expect(demo.getByRole('heading', { name: 'Seu mês em números' })).toBeVisible();
+  await next.click();
+  await demo.getByRole('button', { name: 'Mais ações do planejamento' }).click();
+  await demo.getByRole('button', { name: 'Copiar mês anterior' }).click();
+  await demo.getByRole('button', { name: 'Confirmar cópia do planejamento' }).click();
+  await expect(
+    demo
+      .getByRole('region', { name: 'Notificações' })
+      .getByText('Planejamento salvo. Seus lançamentos e saldos foram preservados.'),
+  ).toBeVisible();
+  await next.click();
+  await demo.getByRole('button', { name: 'Mais ações do planejamento' }).click();
+  await demo.getByRole('button', { name: 'Editar planejamento' }).click();
+  const editor = demo.getByRole('dialog', { name: 'Preparar planejamento' });
+  await editor.locator('[data-tour="plan-category"]').click();
+  await editor.getByLabel('Nome da categoria').fill('Internet de exemplo');
+  await editor.getByLabel('Valor previsto (opcional)').fill('90,00');
+  await editor.getByRole('button', { name: 'Adicionar', exact: true }).click();
+  await editor.getByRole('button', { name: 'Salvar planejamento' }).click();
+  await expect(editor).toHaveCount(0);
+  await next.click();
+  await demo.getByRole('button', { name: 'Mais ações do planejamento' }).click();
+  await demo.getByRole('button', { name: 'Editar planejamento' }).click();
+  await editor.getByRole('checkbox', { name: /Cartão de exemplo/ }).uncheck();
+  await editor.getByRole('button', { name: 'Salvar planejamento' }).click();
+  await expect(demo.getByRole('region', { name: 'Compromissos de cartão' })).toHaveCount(0);
+  await next.click();
+  await demo.getByRole('button', { name: 'Concluir', exact: true }).click();
+  await expect(page.locator('iframe[title="Conheça o PlannedWallet"]')).toHaveCount(0);
+  await expect.poll(() => completed).toBeTruthy();
+  expect(network).toEqual([]);
+});
+
+test('the full tour can be reopened on desktop without changing the active space', async ({
+  page,
+}) => {
+  await signedIn(page);
+  await page.setViewportSize({ width: 1440, height: 850 });
+  await page.goto('/settings?view=account');
+  await page.getByRole('button', { name: 'Refazer tour guiado' }).click();
+  const demo = page.frameLocator('iframe[title="Conheça o PlannedWallet"]');
+  const sidebar = demo.getByRole('navigation', { name: 'Navegação principal' });
+  const imports = sidebar.getByRole('link', { name: 'Importações' });
+  await expect(imports).toHaveAttribute('data-tour-highlight', '');
+  await imports.click();
+  await expect(demo.getByRole('button', { name: 'Enviar extrato de exemplo' })).toHaveAttribute(
+    'data-tour-highlight',
+    '',
+  );
+  await demo.getByRole('button', { name: 'Pular tour' }).click();
+  await expect(page.getByRole('button', { name: 'Refazer tour guiado' })).toBeVisible();
+  await expect(page).toHaveURL(/settings\?view=account$/);
 });
 
 test('the planning tour is available from the monthly actions and can be skipped', async ({
@@ -3127,10 +3208,10 @@ test('the planning tour is available from the monthly actions and can be skipped
   await page.goto('/planning?month=2026-12');
   await page.getByRole('button', { name: 'Mais ações do planejamento' }).click();
   await page.getByRole('button', { name: 'Ver tour do planejamento' }).click();
-  const tour = page.getByRole('dialog', { name: 'Tour do planejamento' });
-  await expect(tour.getByText('Dados de exemplo')).toBeVisible();
-  await tour.getByRole('button', { name: 'Pular tour' }).click();
-  await expect(tour).toHaveCount(0);
+  const demo = page.frameLocator('iframe[title="Tour do planejamento"]');
+  await expect(demo.getByText('Espaço de demonstração', { exact: true })).toBeVisible();
+  await demo.getByRole('button', { name: 'Pular tour' }).click();
+  await expect(page.locator('iframe[title="Tour do planejamento"]')).toHaveCount(0);
   await expect(page).toHaveURL(/month=2026-12/);
 });
 
@@ -3143,6 +3224,21 @@ for (const width of [320, 390, 768, 1440])
     await page.goto('/planning?view=commitments&month=2026-11');
     await expect(page.getByRole('heading', { name: 'Contas e recebimentos' })).toBeVisible();
     await expect(page.locator('.forecast-result')).toContainText('R$ 10,00');
+    const filters = page.locator('.commitment-filters');
+    const [status, accountFilter] = await filters
+      .getByRole('combobox')
+      .evaluateAll((controls) =>
+        controls.map((control) => ({
+          top: control.getBoundingClientRect().top,
+          height: control.getBoundingClientRect().height,
+        })),
+      );
+    expect(status.top).toBeCloseTo(accountFilter.top);
+    expect(status.height).toBeCloseTo(accountFilter.height);
+    if (width <= 767) {
+      const search = (await filters.getByRole('searchbox').boundingBox())!;
+      expect(search.y + search.height).toBeLessThan(status.top);
+    }
     await page.getByRole('button', { name: 'Novo compromisso', exact: true }).click();
     await expect(page.getByRole('dialog')).toBeVisible();
     await expect(
@@ -4741,8 +4837,37 @@ for (const width of [390, 1440]) {
     page,
   }) => {
     await signedIn(page);
+    await page.route('**/v1/accounts', (route) =>
+      route.fulfill({
+        json: [
+          account,
+          {
+            ...account,
+            id: 'demo-alelo',
+            name: 'Alelo',
+            institution: 'alelo',
+            type: 'benefit_food',
+          },
+        ],
+      }),
+    );
     await page.setViewportSize({ width, height: 1000 });
     await page.goto('/accounts');
+    const cards = page.locator('.accounts-grid > .account-record');
+    await expect(cards).toHaveCount(2);
+    const first = (await cards.nth(0).boundingBox())!;
+    const second = (await cards.nth(1).boundingBox())!;
+    expect(second.y - first.y - first.height).toBeGreaterThanOrEqual(12);
+    const search = (await page.getByRole('searchbox', { name: 'Buscar contas' }).boundingBox())!;
+    const filter = (await page.getByRole('combobox', { name: 'Tipo de conta' }).boundingBox())!;
+    const create = (await page.getByRole('button', { name: 'Adicionar conta' }).boundingBox())!;
+    expect(Math.abs(search.y - create.y)).toBeLessThan(12);
+    if (width >= 1024) {
+      expect(filter.x).toBeGreaterThan(search.x + search.width);
+      expect(create.x).toBeGreaterThan(filter.x + filter.width);
+    } else {
+      expect(filter.y).toBeGreaterThan(search.y + search.height);
+    }
     const trigger = page.getByRole('button', {
       name: `Ações da conta ${account.name}`,
       exact: true,

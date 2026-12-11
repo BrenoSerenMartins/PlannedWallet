@@ -1,3 +1,4 @@
+import { demoMode } from './demo-mode';
 import { getRequestWorkspace } from './workspace-selection';
 import { authClient } from './auth-client';
 export class ApiError extends Error {
@@ -10,6 +11,10 @@ export class ApiError extends Error {
   }
 }
 async function fetchResponse(path: string, options: RequestInit = {}): Promise<Response> {
+  if (demoMode) {
+    const { demoRequest } = await import('../../app/tour/demo-api');
+    return Response.json(demoRequest(path, options));
+  }
   const workspaceId = getRequestWorkspace();
   if (!navigator.onLine)
     throw new ApiError(
@@ -47,6 +52,13 @@ export async function uploadForm<T>(
   onProgress: (percent: number) => void,
   onSent: () => void,
 ): Promise<T> {
+  if (demoMode) {
+    const { demoUpload } = await import('../../app/tour/demo-api');
+    onProgress(45);
+    await new Promise((resolve) => window.setTimeout(resolve, 250));
+    onSent();
+    return demoUpload(path, body) as T;
+  }
   const workspaceId = getRequestWorkspace();
   const { data } = await authClient.auth.getSession();
   return new Promise<T>((resolve, reject) => {

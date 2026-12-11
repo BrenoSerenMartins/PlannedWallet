@@ -581,6 +581,9 @@
   display: grid;
   gap: 20px;
 }
+:root[data-ui='bento'] body .settings-page > .view-content > .settings-panel {
+  margin-block-end: 0;
+}
 :root[data-ui='bento'] body .settings-panel {
   min-width: 0;
 }

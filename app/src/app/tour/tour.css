@@ -1,0 +1,89 @@
+.guided-tour-frame {
+  position: fixed;
+  inset: 0;
+  z-index: 150;
+  background: var(--bg-base);
+}
+.guided-tour-frame iframe {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  border: 0;
+}
+.tour-coach {
+  position: fixed;
+  z-index: 100;
+  inset-inline-end: max(16px, env(safe-area-inset-right));
+  inset-block-end: max(20px, env(safe-area-inset-bottom));
+  inline-size: min(24rem, calc(100% - 32px));
+  box-sizing: border-box;
+  padding: 14px 16px;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+  box-shadow: 0 12px 40px rgb(0 0 0 / 30%);
+}
+.tour-coach[data-position='start'] {
+  inset-inline-start: max(16px, env(safe-area-inset-left));
+  inset-inline-end: auto;
+}
+.tour-coach[data-position='top'] {
+  inset-block-start: calc(60px + env(safe-area-inset-top));
+  inset-block-end: auto;
+}
+.tour-coach-inline {
+  position: static;
+  z-index: auto;
+  inline-size: auto;
+  margin: 8px var(--dialog-gutter);
+  padding: 9px 12px;
+  box-shadow: none;
+  flex: none;
+}
+.tour-coach-heading,
+.tour-coach-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  justify-content: space-between;
+}
+.tour-coach h2,
+.tour-coach p {
+  margin: 0;
+}
+.tour-coach h2 {
+  margin-top: 4px;
+  font-size: var(--text-section, 1rem);
+}
+.tour-coach p {
+  margin-block: 4px 8px;
+  color: var(--muted);
+}
+.tour-coach-heading span {
+  color: var(--muted);
+  font-size: var(--text-meta, 0.75rem);
+}
+.tour-coach-actions > div {
+  display: flex;
+  gap: 6px;
+}
+.tour-coach-actions .button {
+  min-height: 36px;
+  padding: 4px 10px;
+}
+.tour-coach [role='status'] {
+  margin: 0;
+}
+[data-tour-highlight] {
+  outline: 2px solid var(--accent) !important;
+  outline-offset: 3px;
+  box-shadow: 0 0 0 6px color-mix(in srgb, var(--accent) 20%, transparent);
+}
+@media (max-width: 1023px) {
+  .tour-coach:not(.tour-coach-inline) {
+    inset-block-end: calc(82px + env(safe-area-inset-bottom));
+  }
+  .tour-coach[data-position='top']:not(.tour-coach-inline) {
+    inset-block-end: auto;
+  }
+}

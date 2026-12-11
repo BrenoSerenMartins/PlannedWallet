@@ -164,7 +164,7 @@ export function CommitmentsPage() {
             </section>
           )}
           <div className="commitment-filters">
-            <label className="workspace-section-select">
+            <label>
               <span className="sr-only">Situação dos compromissos</span>
               <Select
                 aria-label="Situação dos compromissos"

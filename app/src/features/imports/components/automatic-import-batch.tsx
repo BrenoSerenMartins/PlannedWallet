@@ -1,3 +1,4 @@
+import { demoMode } from '../../../shared/api/demo-mode';
 import { ToggleField } from '../../../shared/ui/controls/toggle-field';
 import { Upload } from 'lucide-react';
 import { needsPdfPassword } from '../../../shared/api/pdf-password';
@@ -79,6 +80,7 @@ export function AutomaticImportBatch({
       )}
       <div className="inline-actions">
         <Button
+          data-tour="upload"
           disabled={batch.busy}
           onClick={() => {
             onSelect(password, cpf);
@@ -86,7 +88,7 @@ export function AutomaticImportBatch({
             setPassword('');
           }}
         >
-          Selecionar arquivos
+          {demoMode ? 'Enviar extrato de exemplo' : 'Selecionar arquivos'}
         </Button>
         {protectedBatch && (
           <Button

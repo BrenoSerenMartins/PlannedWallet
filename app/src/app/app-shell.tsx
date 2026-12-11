@@ -10,7 +10,8 @@ import { useNotifications } from '../shared/feedback/notification-provider';
 import { Select } from '../shared/ui/controls/select';
 import { CreateWorkspaceForm } from '../features/workspaces/components/create-workspace-form';
 import { WorkspaceOnboarding } from '../features/workspaces/components/workspace-onboarding';
-import { PlanningTour } from '../features/planning/components/planning-tour';
+import { GuidedTour, TourLauncher, type TourMode } from './tour/tour-launcher';
+import { demoMode } from '../shared/api/demo-mode';
 import { useWorkspace } from '../features/workspaces/workspace-provider';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { jsonBody, request } from '../shared/api/client';
@@ -67,6 +68,9 @@ const navigation = [
   { to: '/workspaces', label: 'Gerenciar espaços', mobile: 'Espaços', Icon: FolderTree },
 ];
 const primaryPaths = ['/', '/planning', '/cards', '/transactions', '/imports'];
+function isTourRoute(path: string) {
+  return [...primaryPaths, '/categories', '/accounts'].includes(path);
+}
 const automaticTours = ['welcome-v1', 'planning-v1'] as const;
 export function AppShell() {
   return (
@@ -88,7 +92,7 @@ function ShellContent() {
   const tours = useQuery({
     queryKey: tourKey,
     queryFn: () => request<TourProgress[]>('/tours'),
-    enabled: !!session && !!active,
+    enabled: !demoMode && !!session && !!active,
     staleTime: 60_000,
   });
   const pendingTour =
@@ -103,6 +107,10 @@ function ShellContent() {
     });
     client.setQueryData(tourKey, progress);
   }
+  const [manualTour, setManualTour] = useState<TourMode | null>(null);
+  const [tourDismissed, setTourDismissed] = useState(false);
+  const mode =
+    manualTour ?? (showWelcome ? 'welcome' : pendingTour === 'planning-v1' ? 'planning' : null);
   const navigate = useNavigate();
   const location = useLocation();
   const home = location.pathname === '/';
@@ -134,6 +142,7 @@ function ShellContent() {
     }
   });
   useEffect(() => {
+    if (demoMode) return;
     try {
       sessionStorage.setItem('plannedwallet:entered', 'yes');
     } catch {
@@ -155,7 +164,7 @@ function ShellContent() {
     };
   }, []);
   useEffect(() => {
-    if (!import.meta.env.PROD || !('serviceWorker' in navigator)) return;
+    if (demoMode || !import.meta.env.PROD || !('serviceWorker' in navigator)) return;
     let disposed = false;
     let cleanup: (() => void) | undefined;
     void navigator.serviceWorker
@@ -249,9 +258,11 @@ function ShellContent() {
             {workspace.name}
           </option>
         ))}
-        <option value="new-workspace" disabled={!online}>
-          + Novo espaço
-        </option>
+        {!demoMode && (
+          <option value="new-workspace" disabled={!online}>
+            + Novo espaço
+          </option>
+        )}
       </Select>
     </div>
   );
@@ -284,20 +295,32 @@ function ShellContent() {
               ],
             },
             { title: 'Sistema', paths: ['/settings', '/workspaces'] },
-          ].map(({ title, paths }) => (
-            <section key={title}>
-              <h2>{title}</h2>
-              {paths.map((path) => {
-                const { to, label, mobile, Icon } = navigation.find((item) => item.to === path)!;
-                return (
-                  <NavLink key={to} to={to} end={to === '/'} aria-label={label}>
-                    <Icon size={18} aria-hidden="true" />
-                    <span>{to === '/transactions' ? 'Extrato' : mobile}</span>
-                  </NavLink>
-                );
-              })}
-            </section>
-          ))}
+          ]
+            .map(({ title, paths }) => ({
+              title,
+              paths: demoMode ? paths.filter(isTourRoute) : paths,
+            }))
+            .filter(({ paths }) => paths.length)
+            .map(({ title, paths }) => (
+              <section key={title}>
+                <h2>{title}</h2>
+                {paths.map((path) => {
+                  const { to, label, mobile, Icon } = navigation.find((item) => item.to === path)!;
+                  return (
+                    <NavLink
+                      key={to}
+                      to={to}
+                      end={to === '/'}
+                      aria-label={label}
+                      data-tour-route={to}
+                    >
+                      <Icon size={18} aria-hidden="true" />
+                      <span>{to === '/transactions' ? 'Extrato' : mobile}</span>
+                    </NavLink>
+                  );
+                })}
+              </section>
+            ))}
         </nav>
       </aside>
       <div className="app-main">
@@ -316,7 +339,7 @@ function ShellContent() {
             )}
           </div>
           <div className="header-actions">
-            {home && (
+            {home && !demoMode && (
               <NavLink to="/analytics" className="home-header-overview">
                 Seu dinheiro, em perspectiva <ArrowUpRight size={15} aria-hidden="true" />
               </NavLink>
@@ -341,7 +364,9 @@ function ShellContent() {
           </div>
         </header>
         <main id="main-content" className="page-content">
-          <Suspense fallback={<Loading />}>{!active?.onboardingPending && <Outlet />}</Suspense>
+          <TourLauncher.Provider value={setManualTour}>
+            <Suspense fallback={<Loading />}>{!active?.onboardingPending && <Outlet />}</Suspense>
+          </TourLauncher.Provider>
         </main>
       </div>
       {createPortal(
@@ -353,7 +378,7 @@ function ShellContent() {
             { to: '/transactions', label: 'Extrato', Icon: ArrowDownUp },
             { to: '/imports', label: 'Importar', Icon: Upload },
           ].map(({ to, label, Icon }) => (
-            <NavLink key={to} to={to} end={to === '/'}>
+            <NavLink key={to} to={to} end={to === '/'} data-tour-route={to}>
               <Icon size={21} strokeWidth={1.7} aria-hidden="true" />
               <span>{label}</span>
             </NavLink>
@@ -365,6 +390,7 @@ function ShellContent() {
               setMore(true);
             }}
             aria-label="Abrir mais funções"
+            data-tour="more"
           >
             <Ellipsis size={21} strokeWidth={1.7} aria-hidden="true" />
             <span>Mais</span>
@@ -375,28 +401,45 @@ function ShellContent() {
       <Modal open={creatingWorkspace} onOpenChange={setCreatingWorkspace} title="Um novo espaço">
         {creatingWorkspace && <CreateWorkspaceForm onCreated={() => setCreatingWorkspace(false)} />}
       </Modal>
-      {active && installPrompt}
-      {active && !showInstall && showWelcome && (
+      {!demoMode && active && installPrompt}
+      {!demoMode && active?.onboardingPending && !showInstall && (
         <WorkspaceOnboarding
           key={active.id}
           workspace={active}
           onComplete={(workspace, outcome) => {
-            client.setQueryData<TourProgress[]>(tourKey, (current) => [
-              ...(current ?? []).filter(
-                ({ tourId }) => !['welcome-v1', 'planning-v1'].includes(tourId),
-              ),
-              { tourId: 'welcome-v1', outcome },
-              { tourId: 'planning-v1', outcome },
-            ]);
+            if (outcome)
+              client.setQueryData<TourProgress[]>(tourKey, (current) => [
+                ...(current ?? []).filter(
+                  ({ tourId }) => !['welcome-v1', 'planning-v1'].includes(tourId),
+                ),
+                { tourId: 'welcome-v1', outcome },
+                { tourId: 'planning-v1', outcome },
+              ]);
             void client.invalidateQueries({ queryKey: tourKey });
             updateWorkspace(workspace);
           }}
-          onRecord={(outcome) => recordTours(automaticTours, outcome)}
+          onStart={() => setManualTour('welcome')}
         />
       )}
-      {active && !showInstall && !showWelcome && pendingTour === 'planning-v1' && (
-        <PlanningTour onClose={(outcome) => recordTours(['planning-v1'], outcome)} />
-      )}
+      {!demoMode &&
+        active &&
+        !showInstall &&
+        !active.onboardingPending &&
+        mode &&
+        (manualTour || !tourDismissed) && (
+          <GuidedTour
+            mode={mode}
+            onClose={(outcome) => {
+              setManualTour(null);
+              setTourDismissed(true);
+              const ids = mode === 'welcome' ? automaticTours : ['planning-v1'];
+              if (ids.some((id) => !tours.data?.some((entry) => entry.tourId === id)))
+                void recordTours(ids, outcome).catch(() =>
+                  notices.error('Não foi possível salvar o progresso do tour.'),
+                );
+            }}
+          />
+        )}
       <Modal
         open={more}
         onOpenChange={setMore}
@@ -422,11 +465,12 @@ function ShellContent() {
             <div className="more-menu-group" key={group.title}>
               <h3>{group.title}</h3>
               {navigation
-                .filter((n) => group.paths.includes(n.to))
+                .filter((n) => group.paths.includes(n.to) && (!demoMode || isTourRoute(n.to)))
                 .map(({ to, label, Icon }) => (
                   <NavLink
                     to={to}
                     key={to}
+                    data-tour-route={to}
                     className={
                       primaryPaths.includes(to) || to === '/cards'
                         ? 'menu-mobile-destination'
@@ -441,16 +485,20 @@ function ShellContent() {
                 ))}
             </div>
           ))}
-          <NavLink to="/workspaces" onClick={() => setMore(false)}>
-            <FolderTree size={21} />
-            <span>Trocar de espaço</span>
-            <ChevronRight size={17} />
-          </NavLink>
+          {!demoMode && (
+            <NavLink to="/workspaces" onClick={() => setMore(false)}>
+              <FolderTree size={21} />
+              <span>Trocar de espaço</span>
+              <ChevronRight size={17} />
+            </NavLink>
+          )}
         </nav>
-        <div className="menu-profile">
-          <strong>{name}</strong>
-          <span>{session?.user.email}</span>
-        </div>
+        {!demoMode && (
+          <div className="menu-profile">
+            <strong>{name}</strong>
+            <span>{session?.user.email}</span>
+          </div>
+        )}
       </Modal>
     </div>
   );

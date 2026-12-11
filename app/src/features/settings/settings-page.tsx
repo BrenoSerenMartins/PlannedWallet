@@ -1,3 +1,5 @@
+import { useTourLauncher } from '../../app/tour/tour-launcher';
+import { demoMode } from '../../shared/api/demo-mode';
 import { PageHeader } from '../../shared/ui/page-header';
 import { useState } from 'react';
 import {
@@ -16,6 +18,7 @@ import { PrivacySettings } from './privacy-settings';
 import { useWorkspace } from '../workspaces/workspace-provider';
 export function SettingsPage() {
   const { session } = useAuth();
+  const startTour = useTourLauncher();
   const { active } = useWorkspace();
   const [deviceNotices, setDeviceNotices] = useState(deviceNotificationsEnabled);
   const [noticeStatus, setNoticeStatus] = useState('');
@@ -56,7 +59,7 @@ export function SettingsPage() {
               </div>
             </section>
             {supportsDeviceNotifications() && (
-              <section className="panel settings-panel">
+              <section className="panel settings-panel settings-panel-stack">
                 <h2>Notificações do dispositivo</h2>
                 <p>Avisos de faturas importadas quando o app estiver em segundo plano.</p>
                 <Button
@@ -107,9 +110,16 @@ export function SettingsPage() {
               </div>
             </div>
             <div className="settings-info">
-              <Button className="secondary" onClick={() => void authClient.auth.signOut()}>
-                Sair da conta
-              </Button>
+              {!demoMode && (
+                <>
+                  <Button className="secondary" onClick={() => startTour('welcome')}>
+                    Refazer tour guiado
+                  </Button>
+                  <Button className="secondary" onClick={() => void authClient.auth.signOut()}>
+                    Sair da conta
+                  </Button>
+                </>
+              )}
             </div>
           </section>
         )}

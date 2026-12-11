@@ -23,7 +23,7 @@ The pilot implements the routes below, published in `api/openapi.json`. Generate
 
 Authenticated routes handle session loading and expiration explicitly; client routing is not an authorization boundary.
 
-The authenticated shell can open guided tours with demo data. Completion and dismissal are recorded per user and tour ID through `/tours`. An owner can also name a new space and choose its encryption setting during onboarding. The mobile browser install prompt has its own dismissal interval.
+Guided tours render the normal app routes in a separate same-origin document, with an in-memory router, query cache and API transport. The coach highlights the actual controls on desktop and mobile. The demo sends a generated sample statement and keeps all financial changes in memory. Settings → Account reopens the full tour, and the Planning menu reopens its focused tour. Completion and dismissal are recorded per user and tour ID through `/tours`. An owner can also name a new space and choose its encryption setting during onboarding. The mobile browser install prompt has its own dismissal interval.
 
 The mobile dock exposes Home, Planning, Cards, Transactions and Import, followed by More. The header gear opens Settings on mobile and desktop. Import is also a primary desktop destination.
 

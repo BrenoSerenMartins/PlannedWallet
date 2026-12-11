@@ -10,6 +10,8 @@ import { authReturnError } from '../features/auth/auth-return';
 import { AuthPage } from '../features/auth/auth-page';
 import { Loading, StartupScreen } from '../shared/ui/primitives';
 import { AppShell } from './app-shell';
+import { DemoWorkspaceProvider } from '../features/workspaces/workspace-provider';
+import { TourCoach } from './tour/tour-coach';
 const AnalyticsPage = lazy(() =>
   import('../features/dashboard/analytics-page').then((m) => ({ default: m.AnalyticsPage })),
 );
@@ -120,27 +122,7 @@ export function Application() {
                     <Route path="workspaces" element={<WorkspacesPage />} />
                     <Route path="auth/callback" element={<SignedInCallback />} />
                     <Route element={<WorkspaceBoundary />}>
-                      <Route element={<AppShell />}>
-                        <Route index element={<DashboardPage />} />
-                        <Route path="analytics" element={<AnalyticsPage />} />
-                        <Route path="accounts" element={<AccountsPage />} />
-                        <Route path="accounts/:accountId" element={<TransactionsPage />} />
-                        <Route path="transactions" element={<TransactionsPage />} />
-                        <Route path="planning" element={<PlanningPage />} />
-                        <Route path="cards" element={<CardsPage />} />
-                        <Route path="wealth" element={<WealthPage />} />
-                        <Route path="goals" element={<GoalsPage />} />
-                        <Route path="recognition" element={<RecognitionPage />} />
-                        <Route path="imports" element={<ImportsPage key="upload" />} />
-                        <Route path="imports/:importId" element={<ImportsPage key="review" />} />
-                        <Route path="categories" element={<CategoriesPage />} />
-                        <Route path="counterparties" element={<CounterpartiesPage />} />
-                        <Route
-                          path="settings/categories"
-                          element={<Navigate to="/categories" replace />}
-                        />
-                        <Route path="settings/*" element={<SettingsPage />} />
-                      </Route>
+                      <Route element={<AppShell />}>{financeRoutes()}</Route>
                     </Route>
                     <Route path="*" element={<Navigate to="/" replace />} />
                   </>
@@ -200,5 +182,45 @@ function SignedInCallback() {
       to={invite && /^[a-f0-9]{64}$/.test(invite) ? `/workspaces?invite=${invite}` : '/'}
       replace
     />
+  );
+}
+
+function financeRoutes() {
+  return (
+    <>
+      <Route index element={<DashboardPage />} />
+      <Route path="analytics" element={<AnalyticsPage />} />
+      <Route path="accounts" element={<AccountsPage />} />
+      <Route path="accounts/:accountId" element={<TransactionsPage />} />
+      <Route path="transactions" element={<TransactionsPage />} />
+      <Route path="planning" element={<PlanningPage />} />
+      <Route path="cards" element={<CardsPage />} />
+      <Route path="wealth" element={<WealthPage />} />
+      <Route path="goals" element={<GoalsPage />} />
+      <Route path="recognition" element={<RecognitionPage />} />
+      <Route path="imports" element={<ImportsPage key="upload" />} />
+      <Route path="imports/:importId" element={<ImportsPage key="review" />} />
+      <Route path="categories" element={<CategoriesPage />} />
+      <Route path="counterparties" element={<CounterpartiesPage />} />
+      <Route path="settings/categories" element={<Navigate to="/categories" replace />} />
+      <Route path="settings/*" element={<SettingsPage />} />
+    </>
+  );
+}
+
+export function DemoApplication() {
+  return (
+    <NotificationProvider>
+      <DemoWorkspaceProvider>
+        <TourCoach>
+          <Routes>
+            <Route element={<AppShell />}>
+              {financeRoutes()}
+              <Route path="*" element={<Navigate to="/" replace />} />
+            </Route>
+          </Routes>
+        </TourCoach>
+      </DemoWorkspaceProvider>
+    </NotificationProvider>
   );
 }

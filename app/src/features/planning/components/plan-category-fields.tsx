@@ -164,6 +164,7 @@ export function PlanCategoryFields({
                 type="button"
                 className="text-button"
                 disabled={busy}
+                data-tour={type === 'expense' ? 'plan-category' : undefined}
                 onClick={() => changeDraft({ kind: 'category', type, groupId: '' })}
               >
                 <Plus size={14} aria-hidden="true" /> Categoria

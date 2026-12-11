@@ -1,7 +1,9 @@
+import { demoMode } from '../api/demo-mode';
+
 const preferenceKey = 'plannedwallet:device-notifications';
 
 export function supportsDeviceNotifications() {
-  return 'Notification' in window && 'serviceWorker' in navigator;
+  return !demoMode && 'Notification' in window && 'serviceWorker' in navigator;
 }
 
 export function deviceNotificationsEnabled() {
@@ -17,6 +19,7 @@ export function deviceNotificationsEnabled() {
 }
 
 export async function setDeviceNotifications(enabled: boolean) {
+  if (demoMode) return false;
   if (!enabled) {
     localStorage.removeItem(preferenceKey);
     return false;

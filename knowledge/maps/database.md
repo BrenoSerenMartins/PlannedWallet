@@ -97,3 +97,5 @@ A listagem de contas, a leitura do saldo na conciliação e o saldo anterior a u
 ## Account pockets
 
 A cofrinho is a reserve account with a required parent bank account in the same workspace. Imported deposits and withdrawals use a paired ledger transfer, so the reserve and the spendable balance change together. Existing balance references keep corrections in the balance history and out of cash-flow totals. Backup restores remap parent IDs and preserve recognized statement descriptions.
+
+The retired Goals module is removed in a follow-up migration after the compatible application release is live. The migration drops the goals and allocations tables and the goal-alert preference, and deletes the associated alerts, command receipts and actor audit entries. Restore accepts older backups and discards their retired goals section.

@@ -1012,6 +1012,22 @@ export interface paths {
     patch: operations['LedgerController_update'];
     trace?: never;
   };
+  '/v1/transactions/{id}/pocket-link': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['LedgerController_linkPocket'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/v1/transactions/{id}/reversals': {
     parameters: {
       query?: never;
@@ -2616,6 +2632,11 @@ export interface components {
       /** @enum {string} */
       transactionType: 'income' | 'expense' | 'transfer';
     };
+    LinkPocketDto: {
+      pocketId: string;
+      coveredOnReferenceDate: boolean;
+      pocketVersion: number;
+    };
     BalanceAdjustmentDto: {
       expectedVersion?: number;
       targetBalance: number;
@@ -2653,9 +2674,14 @@ export interface components {
       signature: string;
       categoryId: string;
     };
+    RecognitionCounterpartyOverrideDto: {
+      signature: string;
+      counterpartyId: string;
+    };
     RecognitionPreviewInputDto: {
       signatures: string[];
       categoryOverrides?: components['schemas']['RecognitionCategoryOverrideDto'][];
+      counterpartyOverrides?: components['schemas']['RecognitionCounterpartyOverrideDto'][];
     };
     RecognitionPreviewDto: {
       id: string;
@@ -2927,6 +2953,8 @@ export interface components {
       lastFourDigits: string | null;
     };
     ImportItemResourceDto: {
+      pocketReferenceKey?: string;
+      pocketReferenceCovered?: boolean;
       pocketId?: string | null;
       pocketMovement?: boolean;
       cardId?: string | null;
@@ -3003,6 +3031,8 @@ export interface components {
       metadata: components['schemas']['SettlementMetadataResourceDto'];
     };
     ReviewItemDto: {
+      pocketReferenceKey?: string;
+      pocketReferenceCovered?: boolean;
       pocketId?: string | null;
       cardId?: string | null;
       cardBillMonth?: string | null;
@@ -4714,6 +4744,29 @@ export interface operations {
     };
     responses: {
       200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['TransactionResourceDto'];
+        };
+      };
+    };
+  };
+  LedgerController_linkPocket: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['LinkPocketDto'];
+      };
+    };
+    responses: {
+      201: {
         headers: {
           [name: string]: unknown;
         };

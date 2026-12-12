@@ -67,6 +67,7 @@ export interface SavedImportItem
   confirmNew?: boolean;
   refundOfId?: string | null;
   pocketId?: string | null;
+  pocketReferenceDecision?: { key: string; covered: boolean } | null;
   cardId?: string | null;
   cardBillMonth?: string | null;
 }
@@ -79,6 +80,7 @@ export interface ReprocessedImportEntry extends CounterpartyIntent, ImportEntry 
   confirmNew?: boolean;
   refundOfId?: string | null;
   pocketId?: string | null;
+  pocketReferenceDecision?: { key: string; covered: boolean } | null;
   cardId?: string | null;
   cardBillMonth?: string | null;
 }

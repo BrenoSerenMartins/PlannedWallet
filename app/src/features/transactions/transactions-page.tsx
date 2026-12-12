@@ -27,6 +27,7 @@ import { Button, EmptyState, ErrorState, Loading, Modal } from '../../shared/ui/
 import { MovementTable } from './components/movement-table';
 import { monthDates, shiftMonth } from '../../shared/formatting/month';
 import { Tooltip } from '../../shared/ui/tooltip';
+import { PocketLink } from './components/pocket-link';
 import { TransactionForm } from './components/transaction-form';
 function dateFilter(value: string | null) {
   if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return '';
@@ -195,6 +196,16 @@ export function TransactionsPage({ scopedAccount }: { scopedAccount?: string } =
     ...(to ? [{ key: 'to', label: `Até ${to.split('-').reverse().join('/')}` }] : []),
   ];
 
+  const pockets =
+    selected?.transactionType === 'transfer' &&
+    !selected.transferGroupId &&
+    !selected.managedKind &&
+    !selected.refundOfId &&
+    !selected.balanceAdjustment
+      ? (accounts.data ?? []).filter(
+          (entry) => entry.parentAccountId === selected.accountId && !entry.archived,
+        )
+      : [];
   const close = () => {
     setOpen(false);
     if (params.has('new') || params.has('transaction')) {
@@ -544,7 +555,20 @@ export function TransactionsPage({ scopedAccount }: { scopedAccount?: string } =
             </div>
           </div>
         )}
-        {selected && <TransactionSources key={selected.id} transactionId={selected.id} />}
+        {selected && pockets.length > 0 && (
+          <PocketLink
+            key={`pocket-${selected.id}`}
+            entry={selected}
+            pockets={pockets}
+            onLinked={() => {
+              notices.success('Movimentação vinculada ao cofrinho.');
+              close();
+            }}
+          />
+        )}
+        {selected && (
+          <TransactionSources key={`sources-${selected.id}`} transactionId={selected.id} />
+        )}
         {transactionId && selected?.id !== transactionId && requestedTransaction.isPending ? (
           <Loading layout="list" />
         ) : selected?.id !== transactionId && requestedTransaction.isError ? (

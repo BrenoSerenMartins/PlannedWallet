@@ -2089,6 +2089,40 @@
         "tags": ["Transactions"]
       }
     },
+    "/v1/transactions/{id}/pocket-link": {
+      "post": {
+        "operationId": "LedgerController_linkPocket",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LinkPocketDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransactionResourceDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": ["Transactions"]
+      }
+    },
     "/v1/transactions/{id}/reversals": {
       "post": {
         "operationId": "LedgerController_reverse",
@@ -6093,6 +6127,21 @@
         },
         "required": ["accountId", "transactionDate", "description", "amount", "transactionType"]
       },
+      "LinkPocketDto": {
+        "type": "object",
+        "properties": {
+          "pocketId": {
+            "type": "string"
+          },
+          "coveredOnReferenceDate": {
+            "type": "boolean"
+          },
+          "pocketVersion": {
+            "type": "number"
+          }
+        },
+        "required": ["pocketId", "coveredOnReferenceDate", "pocketVersion"]
+      },
       "BalanceAdjustmentDto": {
         "type": "object",
         "properties": {
@@ -6222,6 +6271,18 @@
         },
         "required": ["signature", "categoryId"]
       },
+      "RecognitionCounterpartyOverrideDto": {
+        "type": "object",
+        "properties": {
+          "signature": {
+            "type": "string"
+          },
+          "counterpartyId": {
+            "type": "string"
+          }
+        },
+        "required": ["signature", "counterpartyId"]
+      },
       "RecognitionPreviewInputDto": {
         "type": "object",
         "properties": {
@@ -6235,6 +6296,12 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/RecognitionCategoryOverrideDto"
+            }
+          },
+          "counterpartyOverrides": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RecognitionCounterpartyOverrideDto"
             }
           }
         },
@@ -7263,6 +7330,12 @@
       "ImportItemResourceDto": {
         "type": "object",
         "properties": {
+          "pocketReferenceKey": {
+            "type": "string"
+          },
+          "pocketReferenceCovered": {
+            "type": "boolean"
+          },
           "pocketId": {
             "type": "string",
             "nullable": true
@@ -7568,6 +7641,12 @@
       "ReviewItemDto": {
         "type": "object",
         "properties": {
+          "pocketReferenceKey": {
+            "type": "string"
+          },
+          "pocketReferenceCovered": {
+            "type": "boolean"
+          },
           "pocketId": {
             "type": "string",
             "nullable": true

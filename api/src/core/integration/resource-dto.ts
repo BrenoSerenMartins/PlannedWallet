@@ -108,6 +108,8 @@ export class ReconciliationCandidateResourceDto {
   @ApiProperty({ type: String }) description!: string;
 }
 export class ImportItemResourceDto {
+  @ApiPropertyOptional({ type: String }) pocketReferenceKey?: string;
+  @ApiPropertyOptional({ type: Boolean }) pocketReferenceCovered?: boolean;
   @ApiPropertyOptional({ type: String, nullable: true }) pocketId?: string | null;
   @ApiPropertyOptional({ type: Boolean }) pocketMovement?: boolean;
   @ApiPropertyOptional({ type: String, nullable: true }) cardId?: string | null;

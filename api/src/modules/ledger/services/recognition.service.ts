@@ -43,6 +43,7 @@ type Choice = {
   transactionType: string;
   classificationRuleId: string | null;
   manualCategoryId?: string;
+  manualCounterpartyId?: string;
 };
 @Injectable()
 export class RecognitionService {
@@ -252,9 +253,38 @@ export class RecognitionService {
     }
     return items;
   }
-  async preview(signatures: string[], overrides: { signature: string; categoryId: string }[] = []) {
-    const items = await this.applyCategoryOverrides(await this.chosen(signatures), overrides),
-      id = randomUUID();
+  private async applyCounterpartyOverrides(
+    items: Choice[],
+    overrides: { signature: string; counterpartyId: string }[],
+  ) {
+    if (!overrides.length) return items;
+    const { agents } = await this.counterparties.snapshot();
+    for (const { signature, counterpartyId } of overrides) {
+      const item = items.find((candidate) => candidate.signature === signature);
+      const agent = agents.find(
+        (candidate) => candidate.id === counterpartyId && candidate.enabled,
+      );
+      if (!item || item.cardId || !agent)
+        throw new UnprocessableEntityException(
+          'Escolha uma pessoa ou empresa ativa para este movimento.',
+        );
+      if (item.counterpartyId !== agent.id) item.classificationRuleId = null;
+      item.counterpartyId = agent.id;
+      item.counterpartyName = agent.name;
+      item.manualCounterpartyId = agent.id;
+    }
+    return items;
+  }
+  async preview(
+    signatures: string[],
+    overrides: { signature: string; categoryId: string }[] = [],
+    counterparties: { signature: string; counterpartyId: string }[] = [],
+  ) {
+    const items = await this.applyCounterpartyOverrides(
+      await this.applyCategoryOverrides(await this.chosen(signatures), overrides),
+      counterparties,
+    );
+    const id = randomUUID();
     await this.db.queryProtected(
       { entity: 'recognition-preview', operation: 'write', recordId: id, value: items },
       'INSERT INTO wallet.recognition_previews(id,user_id,actor_id,payload,payload_ciphertext) VALUES($1,$2,$3,$4,$5)',
@@ -284,6 +314,12 @@ export class RecognitionService {
         await this.chosen(proposed.map((choice) => choice.signature)),
         proposed.flatMap(({ signature, manualCategoryId }) =>
           manualCategoryId ? [{ signature, categoryId: manualCategoryId }] : [],
+        ),
+      );
+      await this.applyCounterpartyOverrides(
+        items,
+        proposed.flatMap(({ signature, manualCounterpartyId }) =>
+          manualCounterpartyId ? [{ signature, counterpartyId: manualCounterpartyId }] : [],
         ),
       );
       for (const id of [...new Set(items.map((c) => c.accountId))].sort())
@@ -328,7 +364,7 @@ export class RecognitionService {
                 c.categoryId,
                 c.transactionType,
                 c.classificationRuleId,
-                !!c.manualCategoryId,
+                !!(c.manualCategoryId || (c.manualCounterpartyId && c.categoryId)),
               ],
             ),
           );

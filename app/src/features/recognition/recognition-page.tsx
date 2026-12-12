@@ -11,7 +11,8 @@ import { EmptyState, Button, Loading, ErrorState, Modal } from '../../shared/ui/
 import { FinanceForm } from '../../shared/ui/finance-forms';
 import { HelpTip } from '../../shared/ui/tooltip';
 import { CategorySelect } from '../../shared/ui/category-select';
-import type { Category } from '../../shared/api/resources';
+import { Select } from '../../shared/ui/controls/select';
+import type { Category, Counterparty } from '../../shared/api/resources';
 import { money, shortDate } from '../../shared/formatting/money';
 import './recognition.css';
 
@@ -24,10 +25,12 @@ function RecognitionRow({
   item,
   selection,
   categoryEditor,
+  counterpartyEditor,
 }: {
   item: Choice;
   selection?: { checked: boolean; disabled: boolean; onChange: (checked: boolean) => void };
   categoryEditor?: ReactNode;
+  counterpartyEditor?: ReactNode;
 }) {
   const suggestion = item.cardName
     ? [item.cardName, item.billMonth]
@@ -67,6 +70,7 @@ function RecognitionRow({
         <div>
           <span className="recognition-meta">{suggestionType}</span>
           <strong>{suggestion.filter(Boolean).join(' · ')}</strong>
+          {counterpartyEditor}
           {categoryEditor}
         </div>
         {item.explanation && <HelpTip label="Por que esta sugestão?" text={item.explanation} />}
@@ -88,9 +92,14 @@ export function RecognitionPage() {
     queryKey: ['recognition-categories'],
     queryFn: () => request<Category[]>('/categories'),
   });
+  const counterparties = useQuery({
+    queryKey: ['counterparties'],
+    queryFn: () => request<Counterparty[]>('/counterparties'),
+  });
   const write = useFinanceWrite();
   const [selected, setSelected] = useState<string[]>([]);
   const [categoryOverrides, setCategoryOverrides] = useState<Record<string, string>>({});
+  const [counterpartyOverrides, setCounterpartyOverrides] = useState<Record<string, string>>({});
   const [preview, setPreview] = useState<Preview | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -129,6 +138,7 @@ export function RecognitionPage() {
       await write('/recognition/reject', { signatures: selection });
       setSelected([]);
       setCategoryOverrides({});
+      setCounterpartyOverrides({});
     });
   }
 
@@ -197,6 +207,15 @@ export function RecognitionPage() {
                     setPreview(
                       await write<Preview>('/recognition/preview', {
                         signatures: selection,
+                        counterpartyOverrides: selection.some(
+                          (signature) => counterpartyOverrides[signature],
+                        )
+                          ? selection.flatMap((signature) =>
+                              counterpartyOverrides[signature]
+                                ? [{ signature, counterpartyId: counterpartyOverrides[signature] }]
+                                : [],
+                            )
+                          : undefined,
                         categoryOverrides: selection.some(
                           (signature) => categoryOverrides[signature],
                         )
@@ -231,6 +250,38 @@ export function RecognitionPage() {
               <RecognitionRow
                 key={item.signature}
                 item={item}
+                counterpartyEditor={
+                  !item.cardName &&
+                  counterparties.data?.some((agent) => agent.enabled) && (
+                    <label>
+                      Pessoa ou empresa
+                      <Select
+                        aria-label={`Alterar pessoa ou empresa de ${item.description}`}
+                        value={counterpartyOverrides[item.signature] ?? ''}
+                        disabled={busy}
+                        onChange={(event) => {
+                          const counterpartyId = event.target.value;
+                          setCounterpartyOverrides((current) => ({
+                            ...current,
+                            [item.signature]: counterpartyId,
+                          }));
+                          updateSelection(item, true);
+                        }}
+                      >
+                        <option value="">
+                          {item.counterpartyName ?? 'Escolher pessoa ou empresa'}
+                        </option>
+                        {counterparties.data
+                          .filter((agent) => agent.enabled)
+                          .map((agent) => (
+                            <option key={agent.id} value={agent.id}>
+                              {agent.name}
+                            </option>
+                          ))}
+                      </Select>
+                    </label>
+                  )
+                }
                 categoryEditor={
                   item.categoryId &&
                   !item.cardName &&
@@ -292,6 +343,7 @@ export function RecognitionPage() {
               setPreview(null);
               setSelected([]);
               setCategoryOverrides({});
+              setCounterpartyOverrides({});
             }}
           >
             <ul className="recognition-list recognition-preview">

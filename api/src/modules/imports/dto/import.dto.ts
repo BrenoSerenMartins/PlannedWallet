@@ -14,6 +14,15 @@ import {
 } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 export class ReviewItemDto {
+  @ApiPropertyOptional({ type: String })
+  @IsOptional()
+  @IsString()
+  @Length(1, 36)
+  pocketReferenceKey?: string;
+  @ApiPropertyOptional({ type: Boolean })
+  @IsOptional()
+  @IsBoolean()
+  pocketReferenceCovered?: boolean;
   @ApiPropertyOptional({ type: String, nullable: true }) @IsOptional() @IsUUID() pocketId?:
     string | null;
   @ApiPropertyOptional({ type: String, nullable: true }) @IsOptional() @IsUUID() cardId?:

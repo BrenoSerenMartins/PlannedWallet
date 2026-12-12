@@ -30,6 +30,8 @@ export function ImportReviewRow({
       Pick<
         ImportItem,
         | 'pocketId'
+        | 'pocketReferenceKey'
+        | 'pocketReferenceCovered'
         | 'cardId'
         | 'cardBillMonth'
         | 'counterpartyId'
@@ -218,6 +220,30 @@ export function ImportReviewRow({
                   {pocket.name}
                 </option>
               ))}
+            </Select>
+          </label>
+        )}
+        {item.pocketReferenceKey && (
+          <label>
+            Já consta no saldo de referência do cofrinho?
+            <Select
+              aria-label={`Saldo de referência do movimento ${item.sourceRow}`}
+              value={
+                item.pocketReferenceCovered === undefined ? '' : String(item.pocketReferenceCovered)
+              }
+              disabled={locked}
+              onChange={(event) =>
+                void onReview(item, {
+                  pocketReferenceKey: item.pocketReferenceKey,
+                  pocketReferenceCovered: event.target.value === 'true',
+                })
+              }
+            >
+              <option value="" disabled>
+                Escolher
+              </option>
+              <option value="true">Sim, já consta</option>
+              <option value="false">Não, aplicar ao saldo</option>
             </Select>
           </label>
         )}

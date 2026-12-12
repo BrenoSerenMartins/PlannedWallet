@@ -442,3 +442,9 @@ Ao cadastrar um cartão, o app cria um registro com o nome dele em Pessoas e emp
 ### Cofrinhos vinculados à conta
 
 O extrato continua entrando pela conta bancária. O Mercado Pago permite sugerir o cofrinho pelo nome inequívoco ou por uma descrição específica confirmada naquela conta. Descrições genéricas pedem destino na revisão, com a opção de manter o movimento neutro. Outros bancos permitem indicar um cofrinho em transferências na revisão. Ao confirmar, a contraparte do cofrinho entra na mesma transferência e no mesmo lote, com efeito neutro nos totais de receitas e despesas. Estornar o lote reverte as duas pontas. O saldo informado para o fechamento de uma data usa o histórico de referências e os totais diários para recalcular os movimentos anteriores sem contá-los duas vezes.
+
+Quando o extrato traz um movimento na data da referência manual do cofrinho, a fila mantém a importação em revisão e o Histórico informa o motivo. O usuário decide se o saldo informado no banco já incluía aquela entrada ou saída. A confirmação verifica a referência sob bloqueio e registra a decisão na contraparte do cofrinho.
+
+Transferências neutras existentes podem ser vinculadas ao cofrinho no detalhe do Extrato. O app mantém o movimento da conta e cria só a contraparte no cofrinho. Se a data precede a referência de saldo, a contraparte entra no histórico com recálculo da base. Na própria data da referência, o usuário informa se o saldo do banco já incluía aquele movimento. Movimentos posteriores atualizam o saldo. O vínculo é transacional, verifica as versões da transferência e do cofrinho, e bloqueia movimentações já vinculadas.
+
+Identity suggestions compare the start of the payee name after stripping payment prefixes. A stronger name match hides lower-confidence alternatives. Generic business terms and incidental names within the description are insufficient evidence. Exact confirmed aliases and merchant IDs retain their existing scope and precedence.

@@ -100,7 +100,11 @@ export interface LedgerWrites {
   applyClassificationRule(ruleId: string): Promise<{ updated: number }>;
   attachRefund(transactionId: string, refundOfId: string): Promise<void>;
   create(input: TransactionInput, imported?: boolean): Promise<{ id: string }>;
-  createImportedPocketTransfer?(input: TransactionInput, pocketId: string): Promise<{ id: string }>;
+  createImportedPocketTransfer?(
+    input: TransactionInput,
+    pocketId: string,
+    reference?: { key: string; covered: boolean },
+  ): Promise<{ id: string }>;
   recordEvidence(transactionId: string, accountId: string, evidence: SourceEvidence): Promise<void>;
   removeBatchEvidence(batchId: string): Promise<void>;
   reverseBatch(batchId: string): Promise<void>;

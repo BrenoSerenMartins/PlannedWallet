@@ -200,7 +200,14 @@ Open Finance/bank connections, native notification capture, native packaging, au
 Statements predating the account opening may be uploaded and retained in history without entering the ledger. They are searchable within an import batch, survive draft cleanup and never affect cash balances, expense reports or monthly actuals. Integrating later requires reopening the review and reconciling the account opening/date, classification and duplicates. Empty account opening positions may be explicitly revised; accounts with movements retain the existing protection. Raw PDFs are not saved. Financial JSON backups include monthly plans but not import history; operational backups cover retained consultation data.
 
 ## Cofrinhos and account reserves
-Moving owned cash into a bank cofrinho reduces spendable account cash but is an internal transfer, not consumption; withdrawal reverses that direction and yield is a separate income event when explicitly identified. Consolidated owned wealth must count the account and tracked reserve once each. The current Mercado Pago mapper recognizes reserve movements as unmatched transfers; it does not automatically create or value individual cofrinhos. Real paired destination matching must avoid duplicating an independently imported reserve movement and requires explicit source evidence.
+
+Cofrinhos are reserve accounts linked to a parent bank account. Deposits and withdrawals are paired transfers. They move cash between the parent and the reserve without changing income, expenses, or consolidated wealth. Mercado Pago reserve descriptions can match an existing cofrinho by name or a previously confirmed alias. A new or ambiguous destination stays in review.
+
+When a statement movement falls on the date of a manual reserve balance reference, review asks whether the reference already includes that movement. Confirmation still records both transfer legs. The reserve balance applies the movement only when it was outside the reference, and changing the reference requires a fresh decision.
+
+## Deferred budgeting preset: T. Harv Eker's Six Jars
+
+Consider offering an optional, editable budgeting preset with six groups and starting allocations: necessities (55%), future spending (10%), education (10%), leisure (10%), financial freedom (10%), and giving (5%). Preview how existing categories would map before applying it. These groups organize the monthly plan independently of bank-linked cofrinhos. Keep this idea on the roadmap while polishing reserve accounts.
 
 ## Unassigned actuals in monthly planning
 All confirmed typed income/expense flows contribute to monthly actual totals regardless of category. Represent unassigned amounts as a virtual Outros line per type, not a persistent category assignment; assigning a category later moves that amount out of Outros without changing aggregate totals. Planned amounts remain the user's targets, distinct from actuals; lack of a target does not imply a zero budget. Transfers/reversals stay excluded and unknown financial types remain visible as unresolved.

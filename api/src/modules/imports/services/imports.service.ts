@@ -33,6 +33,7 @@ import {
   type CommandReceipts,
   type CategoryReads,
 } from '../../../core/integration/index.js';
+import { manualBalanceReferenceKey } from '../../../core/integration/balance-basis.js';
 import { requireVersion } from '../../../core/rest/index.js';
 import { ImportsRepository } from '../repositories/imports.repository.js';
 import {
@@ -234,7 +235,7 @@ export class ImportsService {
       planned.some((item) => item.transactionType === 'transfer')
         ? (availablePockets ?? (await this.pockets(accountId)))
         : [];
-    return planned.map((item, index) => {
+    return planned.map(({ pocketReferenceDecision, ...item }, index) => {
       const movement =
         reportType === 'account_statement'
           ? pocketMovement(account.institution, item.transactionType, item.description)
@@ -245,6 +246,14 @@ export class ImportsService {
           ? matchPocket(pockets, movement)
           : item.pocketId
         : undefined;
+      const pocketReferenceKey = manualBalanceReferenceKey(
+        pockets.find((pocket) => pocket.id === pocketId)?.balanceBasis,
+        item.transactionDate,
+      );
+      const pocketReferenceCovered =
+        pocketReferenceDecision?.key === pocketReferenceKey
+          ? pocketReferenceDecision?.covered
+          : undefined;
       const recognized: { categoryId?: string | null } =
         item.refundOfId || item.cardId
           ? {}
@@ -281,6 +290,8 @@ export class ImportsService {
         ...item,
         ...recognized,
         pocketId,
+        pocketReferenceKey,
+        pocketReferenceCovered,
         pocketMovement: !!eligible && (movement.recognized || pockets.length > 0),
         ...(fallback
           ? {
@@ -430,18 +441,33 @@ export class ImportsService {
       throw new UnprocessableEntityException(
         'Edite a relação no lançamento existente depois de conciliar.',
       );
+    const selectedPocket = input.pocketId
+      ? (await this.pockets(batch.account_id)).find((pocket) => pocket.id === input.pocketId)
+      : undefined;
     if (
       input.pocketId &&
       (input.transactionType !== 'transfer' ||
         input.cardId ||
         input.refundOfId ||
         item.action !== 'create' ||
-        !(await this.pockets(batch.account_id)).some((pocket) => pocket.id === input.pocketId))
+        !selectedPocket)
     )
       throw new UnprocessableEntityException(
         'Escolha um cofrinho desta conta para uma transferência nova.',
       );
     if (input.transactionType !== 'transfer') input.pocketId = null;
+    const pocketReferenceKey = manualBalanceReferenceKey(
+      selectedPocket?.balanceBasis,
+      item.transactionDate,
+    );
+    if (
+      typeof input.pocketReferenceCovered === 'boolean' &&
+      (!pocketReferenceKey || input.pocketReferenceKey !== pocketReferenceKey)
+    )
+      throw new ConflictException('A referência do cofrinho mudou. Confira o saldo na revisão.');
+    const pocketReferenceCovered =
+      input.pocketReferenceCovered ??
+      (input.pocketId === item.pocketId ? item.pocketReferenceCovered : undefined);
     if (input.cardId) {
       if (
         !this.cardPayments ||
@@ -466,6 +492,10 @@ export class ImportsService {
     await this.repository.updateItem(id, itemId, {
       ...input,
       categoryChoiceExplicit: input.categoryId !== undefined,
+      pocketReferenceDecision:
+        pocketReferenceKey && typeof pocketReferenceCovered === 'boolean'
+          ? { key: pocketReferenceKey, covered: pocketReferenceCovered }
+          : null,
     });
     return this.preview(id);
   }
@@ -551,6 +581,14 @@ export class ImportsService {
           throw new UnprocessableEntityException(
             'Escolha o cofrinho ou mantenha a movimentação neutra na revisão.',
           );
+        if (
+          creating.some(
+            (item) => item.pocketReferenceKey && item.pocketReferenceCovered === undefined,
+          )
+        )
+          throw new UnprocessableEntityException(
+            'Indique na revisão se o movimento já está no saldo de referência do cofrinho.',
+          );
         if (creating.some((i) => i.transactionType === 'unclassified'))
           throw new UnprocessableEntityException(
             'Classifique os movimentos novos antes de confirmar.',
@@ -618,7 +656,15 @@ export class ImportsService {
           if (item.pocketId) {
             if (!this.ledger.createImportedPocketTransfer)
               throw new ConflictException('O vínculo de cofrinho está indisponível.');
-            created = await this.ledger.createImportedPocketTransfer(input, item.pocketId);
+            const reference =
+              item.pocketReferenceKey && typeof item.pocketReferenceCovered === 'boolean'
+                ? { key: item.pocketReferenceKey, covered: item.pocketReferenceCovered }
+                : undefined;
+            created = await this.ledger.createImportedPocketTransfer(
+              input,
+              item.pocketId,
+              reference,
+            );
             const movement = pocketMovement(
               accountBefore.institution,
               item.transactionType,
@@ -650,18 +696,10 @@ export class ImportsService {
             ? accountBefore.balanceBasis?.referenceDate
             : undefined,
         );
-        const affectedPockets = new Map<string, Set<string>>();
-        for (const item of creating)
-          if (item.pocketId) {
-            const dates = affectedPockets.get(item.pocketId) ?? new Set<string>();
-            dates.add(item.transactionDate);
-            affectedPockets.set(item.pocketId, dates);
-          }
-        for (const [pocketId, dates] of affectedPockets) {
-          const pocket = await this.accounts.find(pocketId);
-          const date = pocket.balanceBasis?.referenceDate;
-          await this.balanceBasis.refresh(pocketId, date && dates.has(date) ? date : undefined);
-        }
+        const affectedPockets = new Set(
+          creating.flatMap((item) => (item.pocketId ? [item.pocketId] : [])),
+        );
+        for (const pocketId of affectedPockets) await this.balanceBasis.refresh(pocketId);
         await this.repository.mark(id, 'confirmed');
         const balanceBasisResult = await this.balanceBasis.considerStatement(batch.account_id, id);
         return {

@@ -5546,7 +5546,19 @@ for (const width of [390, 1440]) {
       return route.fulfill({ json: pocket });
     });
     const cards = cardsFixture();
-    await page.route('**/v1/cards', (route) => route.fulfill({ json: cards }));
+    await page.route('**/v1/cards', (route) => {
+      if (route.request().method() !== 'POST') return route.fulfill({ json: cards });
+      const input = route.request().postDataJSON();
+      expect(input).toMatchObject({ name: 'Cartão do hub', paymentAccountId: account.id });
+      const card = {
+        ...cards.cards[0],
+        ...input,
+        id: '55555555-5555-4555-8555-555555555559',
+        bills: [],
+      };
+      cards.cards.push(card);
+      return route.fulfill({ json: card });
+    });
     await page.goto('/accounts');
     await page.getByRole('link', { name: account.name, exact: true }).click();
     await expect(page.getByRole('heading', { name: account.name })).toBeVisible();
@@ -5561,8 +5573,66 @@ for (const width of [390, 1440]) {
     await dialog.getByRole('button', { name: 'Salvar saldo' }).click();
     await expect(page.locator('.account-pocket-row').getByText('R$ 250,00')).toBeVisible();
     await page.getByRole('button', { name: 'Cartões vinculados' }).click();
-    await expect(page.getByRole('link', { name: /Cartão pessoal/ })).toBeVisible();
+    const summary = page.getByRole('article').filter({ hasText: 'Cartão pessoal' });
+    await expect(summary.getByText('Fatura do mês')).toBeVisible();
+    await expect(summary.getByText('Limite disponível')).toBeVisible();
+    await expect(summary.getByText('A pagar', { exact: true })).toBeVisible();
+    await expect(
+      summary.getByRole('link', { name: 'Abrir Cartão pessoal em Cartões' }),
+    ).toHaveAttribute('href', `/cards?card=${financeCardId}&month=2026-11`);
+    await page.getByRole('button', { name: 'Novo cartão' }).click();
+    await expect(dialog.getByText(`Conta pagadora · ${account.name}`)).toBeVisible();
+    await dialog.getByLabel('Nome do cartão').fill('Cartão do hub');
+    await dialog.getByRole('button', { name: 'Adicionar cartão' }).click();
+    await expect(page.getByRole('heading', { name: 'Cartão do hub' })).toBeVisible();
+    await expect(page).toHaveURL(new RegExp(`/accounts/${account.id}\\?view=cards$`));
     await expectNoHorizontalOverflow(page);
+  });
+  test(`existing transfer can be linked to a pocket at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await signedIn(page);
+    const movement = { ...transaction, transactionType: 'transfer', transactionDate: '2026-10-01' };
+    const pocket = {
+      ...account,
+      id: '77777777-7777-4777-8777-777777777777',
+      parentAccountId: account.id,
+      name: 'Emergências',
+      type: 'reserve',
+      balanceBasis: {
+        kind: 'manual',
+        referenceDate: movement.transactionDate,
+        referenceBalance: 20000,
+      },
+    };
+    await page.route('**/v1/accounts', (route) => route.fulfill({ json: [account, pocket] }));
+    await page.route(`**/v1/transactions/${movement.id}`, (route) =>
+      route.fulfill({ json: movement }),
+    );
+    let linked = false;
+    await page.route(`**/v1/transactions/${movement.id}/pocket-link`, (route) => {
+      expect(route.request().headers()['if-match']).toBe(String(movement.version));
+      expect(route.request().postDataJSON()).toEqual({
+        pocketId: pocket.id,
+        pocketVersion: pocket.version,
+        coveredOnReferenceDate: true,
+      });
+      linked = true;
+      return route.fulfill({ json: { ...movement, transferGroupId: 'pocket-transfer' } });
+    });
+    await page.goto(`/transactions?transaction=${movement.id}`);
+    const dialog = page.getByRole('dialog', { name: 'Detalhes do movimento' });
+    await dialog.getByRole('button', { name: 'Vincular a cofrinho' }).click();
+    await chooseSelect(dialog.getByRole('combobox', { name: 'Cofrinho', exact: true }), pocket.id);
+    const confirm = dialog.getByRole('button', { name: 'Confirmar vínculo' });
+    await expect(confirm).toBeDisabled();
+    await chooseSelect(
+      dialog.getByRole('combobox', { name: 'O saldo de referência já inclui este movimento?' }),
+      'included',
+    );
+    await expect(dialog.getByText(/o saldo atual permanece igual/)).toBeVisible();
+    await confirm.click();
+    await expect(dialog).toBeHidden();
+    expect(linked).toBe(true);
   });
   test(`assisted review previews choices before applying a batch at ${width}px`, async ({
     page,
@@ -5577,7 +5647,7 @@ for (const width of [390, 1440]) {
       date: '2026-11-01',
       accountName: account.name,
       explanation: 'Categoria padrão configurada nesta conta; aplicação opcional ao histórico.',
-      counterpartyName: null,
+      counterpartyName: 'Pessoa sugerida',
       categoryName: 'Alimentação',
       categoryId: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
       cardName: null,
@@ -5599,6 +5669,12 @@ for (const width of [390, 1440]) {
       categoryName: 'Renda extra',
     };
     await page.route('**/v1/categories', (route) => route.fulfill({ json: [replacement] }));
+    const agent = {
+      id: 'ffffffff-ffff-4fff-8fff-ffffffffffff',
+      name: 'Mercado do Bairro',
+      enabled: true,
+    };
+    await page.route('**/v1/counterparties', (route) => route.fulfill({ json: [agent] }));
     let confirmed = false;
     await page.route('**/v1/recognition', (r) =>
       r.fulfill({ json: { items: confirmed ? [] : [choice, income], scanned: 2 } }),
@@ -5607,10 +5683,14 @@ for (const width of [390, 1440]) {
     await page.route('**/v1/recognition/preview', (r) => {
       expect(r.request().postDataJSON()).toEqual({
         signatures: [choice.signature],
+        counterpartyOverrides: [{ signature: choice.signature, counterpartyId: agent.id }],
         categoryOverrides: [{ signature: choice.signature, categoryId: replacement.id }],
       });
       return r.fulfill({
-        json: { id: 'preview-cycle', items: [{ ...choice, categoryName: replacement.name }] },
+        json: {
+          id: 'preview-cycle',
+          items: [{ ...choice, categoryName: replacement.name, counterpartyName: agent.name }],
+        },
       });
     });
     await page.route('**/v1/recognition/preview-cycle/confirm', (r) => {
@@ -5620,10 +5700,11 @@ for (const width of [390, 1440]) {
     await page.goto('/recognition');
     await expect(page.getByText('-R$ 25,00', { exact: true })).toHaveClass(/negative-text/);
     await expect(page.getByText('+R$ 0,50', { exact: true })).toHaveClass(/positive-text/);
+    await chooseSelect(page.getByLabel('Alterar pessoa ou empresa de Supermercado'), agent.id);
     await chooseSelect(page.getByLabel('Alterar categoria de Supermercado'), replacement.id);
     await page.getByRole('button', { name: 'Revisar (1)', exact: true }).click();
     const dialog = page.getByRole('dialog', { name: 'Conferir alterações' });
-    await expect(dialog.getByText('Mercado', { exact: true })).toBeVisible();
+    await expect(dialog.getByText('Mercado do Bairro · Mercado', { exact: true })).toBeVisible();
     await expect(dialog.getByText('-R$ 25,00', { exact: true })).toHaveClass(/negative-text/);
     await dialog.getByRole('button', { name: 'Confirmar lote' }).click();
     await expect(dialog).toBeHidden();

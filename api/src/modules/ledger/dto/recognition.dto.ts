@@ -25,6 +25,10 @@ class RecognitionCategoryOverrideDto {
   @ApiProperty({ type: String }) @IsString() @Length(64, 64) signature!: string;
   @ApiProperty({ type: String }) @IsUUID() categoryId!: string;
 }
+class RecognitionCounterpartyOverrideDto {
+  @ApiProperty({ type: String }) @IsString() @Length(64, 64) signature!: string;
+  @ApiProperty({ type: String }) @IsUUID() counterpartyId!: string;
+}
 export class RecognitionPreviewInputDto extends RecognitionSelectionDto {
   @ApiPropertyOptional({ type: [RecognitionCategoryOverrideDto] })
   @IsOptional()
@@ -35,6 +39,16 @@ export class RecognitionPreviewInputDto extends RecognitionSelectionDto {
   @ValidateNested({ each: true })
   @Type(() => RecognitionCategoryOverrideDto)
   categoryOverrides?: RecognitionCategoryOverrideDto[];
+
+  @ApiPropertyOptional({ type: [RecognitionCounterpartyOverrideDto] })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(100)
+  @ArrayUnique((item: RecognitionCounterpartyOverrideDto | null) => item?.signature)
+  @IsObject({ each: true })
+  @ValidateNested({ each: true })
+  @Type(() => RecognitionCounterpartyOverrideDto)
+  counterpartyOverrides?: RecognitionCounterpartyOverrideDto[];
 }
 export class RecognitionChoiceDto {
   @ApiPropertyOptional({ type: String, nullable: true }) categoryId?: string | null;

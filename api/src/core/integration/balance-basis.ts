@@ -9,6 +9,11 @@ export interface BalanceBasis {
   reviewRequired?: boolean;
   reviewReason?: 'same_day' | 'statement_conflict';
 }
+export function manualBalanceReferenceKey(basis: BalanceBasis | undefined, date: string) {
+  return basis?.kind === 'manual' && basis.referenceDate === date
+    ? (basis.originId ?? date)
+    : undefined;
+}
 export interface BalanceHistory {
   id: string;
   accountId: string;

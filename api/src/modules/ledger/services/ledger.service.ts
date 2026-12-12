@@ -1,3 +1,4 @@
+import { manualBalanceReferenceKey } from '../../../core/integration/balance-basis.js';
 import {
   ConflictException,
   Inject,
@@ -22,7 +23,7 @@ import {
 import { dateOnly, exactAmount, requireVersion } from '../../../core/rest/index.js';
 import { LedgerRepository, type LedgerFilter } from '../repositories/ledger.repository.js';
 import { IdempotencyService } from './idempotency.service.js';
-import type { TransferDto } from '../dto/transaction.dto.js';
+import type { LinkPocketDto, TransferDto } from '../dto/transaction.dto.js';
 @Injectable()
 export class LedgerService implements LedgerWrites, LedgerReads {
   constructor(
@@ -643,7 +644,60 @@ export class LedgerService implements LedgerWrites, LedgerReads {
       });
     });
   }
-  async createImportedPocketTransfer(input: TransactionInput, pocketId: string) {
+  async linkPocket(id: string, input: LinkPocketDto, version: string, key: string) {
+    return this.repository.runTransactionAction('transfer_recorded', () =>
+      this.receipts.execute('transfer.link-pocket', key, { id, input, version }, async () => {
+        const original = await this.find(id);
+        const account = await this.accounts.find(original.accountId, true);
+        const pocket = await this.accounts.find(input.pocketId, true);
+        const bank = await this.find(id, true);
+        requireVersion(bank.version, version);
+        requireVersion(pocket.version, input.pocketVersion);
+        if (
+          bank.transactionType !== 'transfer' ||
+          bank.transferGroupId ||
+          bank.managedKind ||
+          bank.refundOfId ||
+          bank.balanceAdjustment ||
+          (await this.repository.refundedAmount(id)) > 0
+        )
+          throw new ConflictException('Escolha uma transferência neutra sem contraparte.');
+        if (account.archived || pocket.parentAccountId !== account.id || pocket.archived)
+          throw new UnprocessableEntityException('Escolha um cofrinho ativo desta conta.');
+        const basis = pocket.balanceBasis;
+        const sameDay = basis?.kind === 'manual' && basis.referenceDate === bank.transactionDate;
+        if (input.coveredOnReferenceDate && !sameDay)
+          throw new ConflictException(
+            'A referência do cofrinho mudou. Confira o saldo antes de vincular.',
+          );
+
+        const groupId = await this.repository.createTransferGroup();
+        await this.repository.attachPocketGroup(id, groupId);
+        await this.create(
+          {
+            accountId: pocket.id,
+            transactionDate: bank.transactionDate,
+            description: bank.description,
+            amount: -bank.amount,
+            transactionType: 'transfer',
+            transferGroupId: groupId,
+            balanceBasisIncluded: input.coveredOnReferenceDate,
+            deferBalanceRefresh: true,
+          },
+          true,
+          false,
+        );
+        await this.balanceBasis.refresh(pocket.id);
+        return this.find(id);
+      }),
+    );
+  }
+
+  async createImportedPocketTransfer(
+    input: TransactionInput,
+    pocketId: string,
+    reference?: { key: string; covered: boolean },
+  ) {
     return this.repository.runTransactionAction('transfer_recorded', async () => {
       const pocket = await this.accounts.find(pocketId, true);
       if (
@@ -653,6 +707,8 @@ export class LedgerService implements LedgerWrites, LedgerReads {
         input.transactionType !== 'transfer'
       )
         throw new UnprocessableEntityException('Escolha um cofrinho ativo desta conta.');
+      if (manualBalanceReferenceKey(pocket.balanceBasis, input.transactionDate) !== reference?.key)
+        throw new ConflictException('A referência do cofrinho mudou. Confira o saldo na revisão.');
       const transferGroupId = await this.repository.createTransferGroup(true);
       const bank = await this.create(
         {
@@ -676,6 +732,7 @@ export class LedgerService implements LedgerWrites, LedgerReads {
           transactionType: 'transfer',
           transferGroupId,
           importBatchId: input.importBatchId,
+          balanceBasisIncluded: reference?.covered,
           deferBalanceRefresh: true,
         },
         true,

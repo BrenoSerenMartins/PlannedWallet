@@ -341,7 +341,13 @@ export function ImportReview({
           </p>
           <Button
             disabled={
-              busy || !!unresolved || (!selected.length && !duplicates.length) || !navigator.onLine
+              busy ||
+              !!unresolved ||
+              selected.some(
+                (item) => item.pocketReferenceKey && item.pocketReferenceCovered === undefined,
+              ) ||
+              (!selected.length && !duplicates.length) ||
+              !navigator.onLine
             }
             onClick={() => void confirm()}
           >

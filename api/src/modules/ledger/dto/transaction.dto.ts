@@ -12,6 +12,21 @@ import {
   NotEquals,
 } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional, OmitType } from '@nestjs/swagger';
+export class LinkPocketDto {
+  @ApiProperty({ type: String })
+  @IsUUID()
+  pocketId!: string;
+
+  @ApiProperty({ type: Boolean })
+  @IsBoolean()
+  coveredOnReferenceDate!: boolean;
+
+  @ApiProperty({ type: Number })
+  @IsInt()
+  @Min(1)
+  pocketVersion!: number;
+}
+
 export class TransactionDto {
   @ApiPropertyOptional({ type: Boolean })
   @IsOptional()

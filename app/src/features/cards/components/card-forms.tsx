@@ -20,7 +20,7 @@ import { MonthPicker } from '../../../shared/ui/controls/month-picker';
 import { DatePicker } from '../../../shared/ui/controls/date-picker';
 import { useState } from 'react';
 import { accountOptionIcons } from '../../../shared/branding/account-icons';
-import type { CreditCard, CardPurchase } from '../../../shared/api/resources';
+import type { Account, CreditCard, CardPurchase } from '../../../shared/api/resources';
 import {
   FinanceForm,
   FinanceChoices,
@@ -33,11 +33,13 @@ import type { useFinanceWrite } from '../../../shared/api/use-finance-write';
 type Writer = ReturnType<typeof useFinanceWrite>;
 export function CardForm({
   card,
+  linkedAccount,
   write,
   onSaved,
   onDelete,
 }: {
   card?: CreditCard;
+  linkedAccount?: Pick<Account, 'id' | 'name'>;
   write: Writer;
   onSaved: () => void;
   onDelete?: () => void;
@@ -72,7 +74,7 @@ export function CardForm({
             {
               name,
               artwork: artwork || null,
-              paymentAccountId: paymentAccountId || null,
+              paymentAccountId: linkedAccount?.id ?? (paymentAccountId || null),
               closingDay: Number(closing),
               dueDay: Number(due),
               limit: limit.trim() ? parseMoney(limit) : 0,
@@ -163,21 +165,25 @@ export function CardForm({
             />
           </label>
         </div>
-        <label>
-          Conta pagadora
-          <Select
-            value={paymentAccountId}
-            optionIcons={accountOptionIcons(paymentAccounts)}
-            onChange={(event) => setPaymentAccountId(event.target.value)}
-          >
-            <option value="">Escolher no pagamento</option>
-            {paymentAccounts.map((account) => (
-              <option key={account.id} value={account.id}>
-                {account.name}
-              </option>
-            ))}
-          </Select>
-        </label>
+        {linkedAccount ? (
+          <p className="field-help">Conta pagadora · {linkedAccount.name}</p>
+        ) : (
+          <label>
+            Conta pagadora
+            <Select
+              value={paymentAccountId}
+              optionIcons={accountOptionIcons(paymentAccounts)}
+              onChange={(event) => setPaymentAccountId(event.target.value)}
+            >
+              <option value="">Escolher no pagamento</option>
+              {paymentAccounts.map((account) => (
+                <option key={account.id} value={account.id}>
+                  {account.name}
+                </option>
+              ))}
+            </Select>
+          </label>
+        )}
         {card && (
           <CheckboxField checked={archived} onChange={(checked) => setArchived(checked)}>
             Arquivar cartão quitado

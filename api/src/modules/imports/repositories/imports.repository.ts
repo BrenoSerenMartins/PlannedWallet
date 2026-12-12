@@ -239,6 +239,7 @@ export class ImportsRepository {
         classification_intent: {
           categoryChoiceExplicit: item.categoryChoiceExplicit,
           pocketId: item.pocketId,
+          pocketReferenceDecision: item.pocketReferenceDecision,
           cardId: item.cardId,
           cardBillMonth: item.cardBillMonth,
           counterpartyId: item.counterpartyId,
@@ -305,6 +306,7 @@ export class ImportsRepository {
       categoryChoiceExplicit?: boolean;
       categoryId?: string | null;
       pocketId?: string | null;
+      pocketReferenceDecision?: SavedImportItem['pocketReferenceDecision'];
       cardId?: string | null;
       cardBillMonth?: string | null;
       linkedTransactionId?: string | null;
@@ -327,6 +329,7 @@ export class ImportsRepository {
         JSON.stringify({
           categoryChoiceExplicit: input.categoryChoiceExplicit,
           pocketId: input.pocketId,
+          pocketReferenceDecision: input.pocketReferenceDecision,
           cardId: input.cardId ?? null,
           cardBillMonth: input.cardBillMonth ?? null,
           counterpartyId: input.counterpartyId,

@@ -32,6 +32,8 @@ export function useImportReview(batch: ImportBatch, refresh: () => Promise<unkno
       Pick<
         ImportItem,
         | 'pocketId'
+        | 'pocketReferenceKey'
+        | 'pocketReferenceCovered'
         | 'cardId'
         | 'cardBillMonth'
         | 'counterpartyId'

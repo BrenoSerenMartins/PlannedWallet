@@ -167,6 +167,34 @@ it.each([false, true])(
   },
 );
 
+it('sends a same-day cofrinho movement to review even in automatic mode', async () => {
+  const { drain, imports, saved } = setupQueue();
+  imports.detect.mockResolvedValue({ kind: 'account_statement', institution: 'mercado_pago' });
+  imports.upload.mockResolvedValue({
+    id: 'statement-id',
+    status: 'draft',
+    version: 1,
+    items: [
+      {
+        action: 'create',
+        selected: true,
+        transactionType: 'transfer',
+        description: 'Dinheiro reservado Emergências',
+        pocketId: 'pocket-id',
+        pocketMovement: true,
+        pocketReferenceKey: 'reference-id',
+      },
+    ],
+  });
+
+  await drain();
+
+  expect(imports.confirm).not.toHaveBeenCalled();
+  expect(saved.mock.calls[0][0]).toEqual(
+    expect.arrayContaining(['review', expect.stringContaining('saldo de referência do cofrinho')]),
+  );
+});
+
 it.each([false, true])(
   'links a recognized payee only to an exact unpaid bill (%s)',
   async (exact) => {

@@ -1,11 +1,11 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
-import { ArrowUpRight, CreditCard, PiggyBank, Plus } from 'lucide-react';
+import { ArrowUpRight, PiggyBank, Plus } from 'lucide-react';
 import { useState } from 'react';
 import { AccountMark } from '../../shared/branding/account-mark';
 import { useAuth } from '../auth/auth-provider';
 import { request } from '../../shared/api/client';
-import type { Account, CardsSummary } from '../../shared/api/resources';
+import type { Account } from '../../shared/api/resources';
 import { useFinanceWrite } from '../../shared/api/use-finance-write';
 import { useFinancialVisibility } from '../../shared/privacy/financial-visibility';
 import { dateToday, money, parseMoney, shortDate } from '../../shared/formatting/money';
@@ -14,6 +14,7 @@ import { Button, EmptyState, ErrorState, Loading, Modal } from '../../shared/ui/
 import { ViewSwitcher } from '../../shared/ui/view-switcher';
 import { TransactionsPage } from '../transactions/transactions-page';
 import { BalanceHistoryPanel } from './components/balance-history-panel';
+import { LinkedCards } from './components/linked-cards';
 import './account-detail.css';
 
 export function AccountDetailPage() {
@@ -113,7 +114,7 @@ export function AccountDetailPage() {
       )}
       {view === 'transactions' && <TransactionsPage key={account.id} scopedAccount={account.id} />}
       {view === 'pockets' && <Pockets account={account} pockets={pockets} display={display} />}
-      {view === 'cards' && <LinkedCards account={account} />}
+      {view === 'cards' && <LinkedCards key={account.id} account={account} />}
     </div>
   );
 }
@@ -254,51 +255,5 @@ function PocketForm({
         </label>
       )}
     </FinanceForm>
-  );
-}
-
-function LinkedCards({ account }: { account: Account }) {
-  const query = useQuery({ queryKey: ['cards'], queryFn: () => request<CardsSummary>('/cards') });
-  const { visible } = useFinancialVisibility();
-  if (query.isPending) return <Loading />;
-  if (query.isError) return <ErrorState error={query.error} retry={() => void query.refetch()} />;
-  const cards = query.data.cards.filter(
-    (card) => !card.archived && card.paymentAccountId === account.id,
-  );
-  return (
-    <section className="account-pockets">
-      <header className="account-pocket-heading">
-        <h2>Cartões vinculados</h2>
-        <Link className="text-button" to="/cards">
-          Gerenciar cartões <ArrowUpRight size={15} />
-        </Link>
-      </header>
-      {!cards.length && (
-        <EmptyState icon={<CreditCard size={20} />} title="Nenhum cartão vinculado">
-          Escolha esta conta como pagadora ao cadastrar ou editar um cartão.
-        </EmptyState>
-      )}
-      {cards.map((card) => {
-        const month = query.data.today.slice(0, 7);
-        const bill = card.bills?.find((item) => item.month === month);
-        return (
-          <Link className="panel account-pocket-row" key={card.id} to={`/cards?card=${card.id}`}>
-            <div className="account-pocket-identity">
-              <CreditCard size={20} />
-              <div>
-                <h3>{card.name}</h3>
-                <small>
-                  Fecha dia {card.closingDay} · Vence dia {card.dueDay}
-                </small>
-              </div>
-            </div>
-            <span>
-              Fatura do mês <strong>{visible ? money(bill?.total ?? 0) : '••••••'}</strong>
-            </span>
-            <ArrowUpRight size={17} />
-          </Link>
-        );
-      })}
-    </section>
   );
 }

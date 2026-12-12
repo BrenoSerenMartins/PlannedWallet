@@ -1199,6 +1199,95 @@ function statementImports() {
   );
 }
 
+it('links existing neutral movements to a pocket without duplicating its reference balance', async () => {
+  const bank = await account('Existing neutral movements');
+  const pocket = await run(() => accounts.createPocket(bank.id, 'Reserva histórica'));
+  const other = await account('Bank with another pocket');
+  const foreign = await run(() => accounts.createPocket(other.id, 'Outra reserva'));
+  const movement = (date: string, amount: number) =>
+    run(() =>
+      ledger.create(
+        {
+          accountId: bank.id,
+          transactionDate: date,
+          description: 'Movimento de reserva',
+          amount,
+          transactionType: 'transfer',
+          sourceKind: 'account_statement',
+        },
+        true,
+      ),
+    );
+  const earlier = await movement('2026-11-08', -20000);
+  const coveredSameDay = await movement('2026-11-10', -5000);
+  const openSameDay = await movement('2026-11-10', 3000);
+  const later = await movement('2026-11-11', -4000);
+  await run(() =>
+    basis.correct(
+      pocket.id,
+      {
+        expectedBalance: 0,
+        targetBalance: 25000,
+        reason: 'Saldo no banco',
+      },
+      '2026-11-10',
+    ),
+  );
+  const balance = (await run(() => accounts.find(bank.id))).balance;
+  const link = async (item: typeof earlier, coveredOnReferenceDate = false, key = randomUUID()) => {
+    const current = await run(() => accounts.find(pocket.id));
+    return run(() =>
+      ledger.linkPocket(
+        item.id,
+        {
+          pocketId: pocket.id,
+          pocketVersion: current.version,
+          coveredOnReferenceDate,
+        },
+        String(item.version),
+        key,
+      ),
+    );
+  };
+  await expect(
+    run(() =>
+      ledger.linkPocket(
+        earlier.id,
+        {
+          pocketId: foreign.id,
+          pocketVersion: foreign.version,
+          coveredOnReferenceDate: false,
+        },
+        String(earlier.version),
+        randomUUID(),
+      ),
+    ),
+  ).rejects.toThrow('cofrinho ativo desta conta');
+  const linked = await link(earlier);
+  expect(linked.transferGroupId).toBeTruthy();
+  expect((await run(() => accounts.find(pocket.id))).balance).toBe(25000);
+  await link(coveredSameDay, true);
+  expect((await run(() => accounts.find(pocket.id))).balance).toBe(25000);
+  await link(openSameDay);
+  expect((await run(() => accounts.find(pocket.id))).balance).toBe(22000);
+  const current = await run(() => accounts.find(pocket.id));
+  const input = {
+    pocketId: pocket.id,
+    pocketVersion: current.version,
+    coveredOnReferenceDate: false,
+  };
+  const key = randomUUID();
+  const laterLinked = await run(() =>
+    ledger.linkPocket(later.id, input, String(later.version), key),
+  );
+  expect(await run(() => ledger.linkPocket(later.id, input, String(later.version), key))).toEqual(
+    laterLinked,
+  );
+  expect((await run(() => accounts.find(pocket.id))).balance).toBe(26000);
+  expect((await run(() => accounts.find(bank.id))).balance).toBe(balance);
+  await expect(link(laterLinked)).rejects.toThrow('sem contraparte');
+});
+
 it('pairs scoped pocket movements, learns a confirmed destination and reverses without double counting', async () => {
   const imports = statementImports();
   const bank = await account('Pocket bank');
@@ -1290,6 +1379,59 @@ it('pairs scoped pocket movements, learns a confirmed destination and reverses w
       '2026-11-11',
     ),
   );
+  expect((await run(() => accounts.find(pocket.id))).balance).toBe(35000);
+  const sameDay = await upload(
+    'pocket-same-day',
+    '2026-11-11',
+    'Reserva por gasto Reserva XPTO',
+    -2000,
+    80000,
+  );
+  const movement = sameDay.items[0];
+  expect(movement.pocketId).toBe(pocket.id);
+  expect(movement.pocketReferenceKey).toBeTruthy();
+  expect(movement.pocketReferenceCovered).toBeUndefined();
+  await expect(
+    run(() => imports.confirm(sameDay.id, sameDay.version, 'pocket-same-day-undecided')),
+  ).rejects.toThrow('saldo de referência do cofrinho');
+  await expect(
+    run(() =>
+      imports.review(
+        sameDay.id,
+        movement.id,
+        {
+          selected: true,
+          transactionType: 'transfer',
+          pocketId: pocket.id,
+          pocketReferenceKey: randomUUID(),
+          pocketReferenceCovered: true,
+        },
+        String(sameDay.version),
+      ),
+    ),
+  ).rejects.toThrow('referência do cofrinho mudou');
+  const decide = (version: number, covered: boolean) =>
+    run(() =>
+      imports.review(
+        sameDay.id,
+        movement.id,
+        {
+          selected: true,
+          transactionType: 'transfer',
+          pocketId: pocket.id,
+          pocketReferenceKey: movement.pocketReferenceKey,
+          pocketReferenceCovered: covered,
+        },
+        String(version),
+      ),
+    );
+  const notCovered = await decide(sameDay.version, false);
+  expect(notCovered.items[0].pocketReferenceCovered).toBe(false);
+  const covered = await decide(notCovered.version, true);
+  await run(() => imports.confirm(covered.id, covered.version, 'pocket-same-day-confirmed'));
+  expect((await run(() => accounts.find(pocket.id))).balance).toBe(35000);
+  const sameDayConfirmed = await run(() => imports.preview(sameDay.id));
+  await run(() => imports.reverse(sameDay.id, String(sameDayConfirmed.version)));
   expect((await run(() => accounts.find(pocket.id))).balance).toBe(35000);
   const withdrawal = await upload(
     'pocket-withdrawal',
@@ -1662,6 +1804,7 @@ it('previews recognition batches, rejects persistently, preserves money and prev
     categories.save({ name: 'Recognition manual category', type: 'expense', color: '#f28a97' }),
   );
   const a = await account('Recognition cycle');
+  const agent = await run(() => parties.create('Recognition manual counterparty'));
   const t = await run(() =>
     ledger.create({
       accountId: a.id,
@@ -1687,9 +1830,10 @@ it('previews recognition batches, rejects persistently, preserves money and prev
     recognition.preview(
       [candidate.signature],
       [{ signature: candidate.signature, categoryId: replacement.id }],
+      [{ signature: candidate.signature, counterpartyId: agent.id }],
     ),
   );
-  expect(draft.items[0].categoryId).toBe(replacement.id);
+  expect(draft.items[0]).toMatchObject({ categoryId: replacement.id, counterpartyId: agent.id });
   const before = (await run(() => accounts.find(a.id))).balance;
   await run(async () => {
     const [row] = await db.service.query(
@@ -1708,7 +1852,10 @@ it('previews recognition batches, rejects persistently, preserves money and prev
     );
   });
   await run(() => recognition.confirm(draft.id, 'recognition-cycle-confirm'));
-  expect((await run(() => ledger.find(t.id))).categoryId).toBe(replacement.id);
+  expect(await run(() => ledger.find(t.id))).toMatchObject({
+    categoryId: replacement.id,
+    counterpartyId: agent.id,
+  });
   expect((await run(() => accounts.find(a.id))).balance).toBe(before);
   const change = (await run(() => recognition.changes())).find((c) => c.transactionId === t.id)!;
   await run(async () => {
@@ -1728,7 +1875,10 @@ it('previews recognition batches, rejects persistently, preserves money and prev
     );
   });
   await run(() => recognition.undo(change.id, 'recognition-cycle-undo'));
-  expect((await run(() => ledger.find(t.id))).categoryId).toBeNull();
+  expect(await run(() => ledger.find(t.id))).toMatchObject({
+    categoryId: null,
+    counterpartyId: null,
+  });
   const next = (await run(() => recognition.queue())).items.find((i) => i.transactionId === t.id)!;
   await run(() => recognition.reject([next.signature]));
   expect(

@@ -462,6 +462,10 @@ export class ImportQueueService implements OnModuleInit, OnModuleDestroy {
             item.pocketId === undefined &&
             pocketMovement(account.institution, item.transactionType, item.description)?.recognized,
         ) && 'Há transferências de reserva. Escolha o cofrinho na revisão.',
+        items.some(
+          (item) =>
+            item.selected && item.pocketReferenceKey && item.pocketReferenceCovered === undefined,
+        ) && 'Confira se os movimentos já estão no saldo de referência do cofrinho.',
         !source.automatic && 'A importação automática estava desligada no envio.',
         draft.status !== 'draft' &&
           'Este extrato já tem um histórico. Confira a revisão existente.',

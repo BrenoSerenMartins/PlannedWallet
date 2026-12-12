@@ -366,6 +366,18 @@ export class LedgerRepository {
       [this.db.userId, id, ownerKey],
     );
   }
+  async attachPocketGroup(id: string, groupId: string) {
+    const rows = await this.db.query(
+      `UPDATE wallet.transactions t SET transfer_group_id=$3,version=version+1,updated_at=now()
+       WHERE t.user_id=$1 AND t.id=$2 AND t.transfer_group_id IS NULL
+         AND NOT EXISTS(SELECT 1 FROM wallet.transaction_claims c
+           WHERE c.user_id=t.user_id AND c.workspace_id=t.workspace_id AND c.transaction_id=t.id)
+       RETURNING t.id`,
+      [this.db.userId, id, groupId],
+    );
+    if (!rows.length) throw new ConflictException('Esta movimentação já possui um vínculo.');
+  }
+
   async convertManagedDebit(id: string, groupId: string, kind: string) {
     return this.db.runTransactionAction('transaction_classified', async () => {
       await this.db.query(

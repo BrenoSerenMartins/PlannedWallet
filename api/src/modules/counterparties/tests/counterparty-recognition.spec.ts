@@ -96,3 +96,27 @@ it('preserves ambiguity between canonical aliases and same-name people', () => {
     ),
   ).toEqual(new Set(['maria', 'other-maria']));
 });
+
+it('ignores incidental aliases and ranks a full payee above a loose match', () => {
+  const state = snapshot();
+  state.agents.push(
+    { id: 'kawakami', name: 'Kawakami', enabled: true, version: 1 },
+    { id: 'wms', name: 'WMS Supermercados', enabled: true, version: 1 },
+    { id: 'other', name: 'Maria Oliveire', enabled: true, version: 1 },
+  );
+  state.identifiers.push({
+    ...state.identifiers[0],
+    id: 'generic-alias',
+    counterpartyId: 'kawakami',
+    value: 'Supermercados do Brasil LTDA',
+  });
+  const recognition = counterpartyRecognition(state, 'account', 'account_statement');
+  expect(recognition.candidates('Pagamento com QR Pix WMS SUPERMERCADOS DO BRASIL LTDA')).toEqual([
+    { counterpartyId: 'wms', name: 'WMS Supermercados', reason: 'name' },
+  ]);
+  expect(recognition.candidates('Pix outra loja Kawakami')).toEqual([]);
+  expect(recognition.candidates('Pix recebido Maria Oliveira')).toEqual([
+    { counterpartyId: 'maria', name: 'Maria Oliveira', reason: 'name' },
+  ]);
+  expect(recognition.identify('Supermercados do Brasil LTDA')).toBe('kawakami');
+});

@@ -45,6 +45,7 @@ export function preserveImportReviews(
       ...item,
       categoryChoiceExplicit: resetClassification ? false : old?.categoryChoiceExplicit,
       pocketId: resetClassification ? null : old?.pocketId,
+      pocketReferenceDecision: resetClassification ? null : old?.pocketReferenceDecision,
       cardId: resetClassification ? null : old?.cardId,
       cardBillMonth: resetClassification ? null : old?.cardBillMonth,
       counterpartyId: old?.counterpartyId,

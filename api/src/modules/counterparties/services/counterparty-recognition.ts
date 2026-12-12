@@ -12,7 +12,7 @@ const boilerplate = new Set(
   ),
 );
 const genericNames = new Set(
-  'mercado supermercado loja restaurante padaria posto banco pessoa estabelecimento pagamento transferencia rendimento dinheiro'.split(
+  'mercado mercados supermercado supermercados loja lojas restaurante padaria posto banco pessoa estabelecimento pagamento transferencia rendimento dinheiro grupo comercio comercial distribuidora empresa brasil ltda limitada sa eireli me epp'.split(
     ' ',
   ),
 );
@@ -54,22 +54,26 @@ function resemblance(
   identity: string[],
   description: string[],
 ): CounterpartyCandidate['reason'] | null {
-  const phrase = ` ${description.join(' ')} `;
-  if (phrase.includes(` ${identity.join(' ')} `)) return 'name';
-  if (identity.length < 2) return null;
-  // Abbreviations and omitted middle names are suggestions, never identities.
-  const first = identity[0],
-    last = identity.at(-1)!;
-  for (let i = 0; i < description.length - 1; i++) {
-    const start = description[i];
-    if (!(start === first || (start.length === 1 && start === first[0]))) continue;
-    for (const end of description.slice(i + 1)) {
-      if (last.length >= 4 && end === last) return 'abbreviation';
-      if (end.length >= 4 && last.length > end.length && last.startsWith(end))
-        return 'abbreviation';
-      if (last.length >= 5 && end !== last && oneEdit(last, end)) return 'similar_description';
-    }
-  }
+  // Payment prefixes are stripped by words(). Keep the payee anchored at the
+  // start so incidental names and shared business terms cannot win a match.
+  if (identity.every((word, index) => word === description[index])) return 'name';
+  if (identity.length < 2 || description.length < 2) return null;
+  const first = identity[0];
+  const start = description[0];
+  if (genericNames.has(first) || !(start === first || (start.length === 1 && start === first[0])))
+    return null;
+  const last = identity.at(-1)!;
+  if (genericNames.has(last)) return null;
+  const middle = description.slice(1, -1);
+  if (
+    middle.length &&
+    !middle.every((word, index) => word === identity[index + 1] && index < identity.length - 2)
+  )
+    return null;
+  const end = description.at(-1)!;
+  if (last.length >= 4 && (end === last || (end.length >= 4 && last.startsWith(end))))
+    return 'abbreviation';
+  if (start === first && last.length >= 5 && oneEdit(last, end)) return 'similar_description';
   return null;
 }
 
@@ -99,6 +103,7 @@ export function counterpartyRecognition(
         .filter(
           (alias) =>
             alias.counterpartyId === agent.id &&
+            alias.sourceKind === sourceKind &&
             (alias.identifierKind ?? 'description') === 'description',
         )
         .map((alias) => alias.value),
@@ -126,7 +131,7 @@ export function counterpartyRecognition(
       if (cached) return cached;
       const query = words(description);
       const rank = { name: 0, abbreviation: 1, similar_description: 2 };
-      const candidates = identities
+      const ranked = identities
         .flatMap(({ agent, names }) => {
           const reasons = names
             .map((name) => resemblance(name, query))
@@ -141,7 +146,9 @@ export function counterpartyRecognition(
             rank[a.reason] - rank[b.reason] ||
             a.name.localeCompare(b.name) ||
             a.counterpartyId.localeCompare(b.counterpartyId),
-        )
+        );
+      const candidates = ranked
+        .filter((candidate) => candidate.reason === ranked[0]?.reason)
         .slice(0, 3);
       candidateCache.set(key, candidates);
       return candidates;

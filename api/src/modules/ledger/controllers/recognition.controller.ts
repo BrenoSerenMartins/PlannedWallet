@@ -39,7 +39,11 @@ export class RecognitionController {
   async preview(@Req() r: AuthenticatedRequest, @Body() body: unknown) {
     const input = await validateInput(RecognitionPreviewInputDto, body);
     return this.db.forUser(r.identity.id, () =>
-      this.service.preview(input.signatures, input.categoryOverrides ?? []),
+      this.service.preview(
+        input.signatures,
+        input.categoryOverrides ?? [],
+        input.counterpartyOverrides ?? [],
+      ),
     );
   }
   @Post('reject') @ApiBody({ type: RecognitionSelectionDto }) async reject(

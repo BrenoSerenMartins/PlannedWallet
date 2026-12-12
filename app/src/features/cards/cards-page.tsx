@@ -5,7 +5,7 @@ import { cardHudArtwork } from './art/catalog';
 import '../../shared/ui/card-invoice-preview.css';
 import { useFinancialVisibility } from '../../shared/privacy/financial-visibility';
 import { MonthPicker } from '../../shared/ui/controls/month-picker';
-import { HelpTip, Tooltip } from '../../shared/ui/tooltip';
+import { Tooltip } from '../../shared/ui/tooltip';
 import { useNotifications } from '../../shared/feedback/notification-provider';
 import { useState, useEffect, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
@@ -39,6 +39,7 @@ import {
 import { CategorySelect } from '../../shared/ui/category-select';
 import { dateToday, money, parseMoney, shortDate } from '../../shared/formatting/money';
 import { validMonth, shiftMonth } from '../../shared/formatting/month';
+import { CardBillState, CardBillSummary } from './components/card-bill-summary';
 import { CardForm, CardPurchaseForm, CardOpeningForm } from './components/card-forms';
 import { CardPaymentForm } from './components/card-payment-form';
 import { CardRecurring } from './components/card-recurring';
@@ -48,7 +49,6 @@ type Dialog =
   | { kind: 'refund' | 'undoRefund' | 'undoOpening'; entry: CardEntry }
   | { kind: 'undoPayment'; payment: CardPayment }
   | { kind: 'category' | 'cancelPurchase'; purchase: CardPurchase };
-const states = { open: 'Em aberto', closed: 'Fechada', overdue: 'Vencida', paid: 'Sem pendência' };
 const monthLabel = (month: string) =>
   new Intl.DateTimeFormat('pt-BR', { month: 'short' })
     .format(new Date(`${month}-01T12:00:00`))
@@ -487,39 +487,9 @@ export function CardsPage() {
                     </section>
                     {bill ? (
                       <>
-                        <dl className="card-bill-stats" aria-label="Resumo da fatura">
-                          <div>
-                            <dt>
-                              <span>Total da fatura</span>
-                              {billTotalAction}
-                            </dt>
-                            <dd>{value(bill.total)}</dd>
-                          </div>
-                          <div>
-                            <dt>Pagamentos</dt>
-                            <dd>{value(bill.paid)}</dd>
-                          </div>
-                          <div>
-                            <dt>
-                              <span>Créditos aplicados</span>
-                              <HelpTip
-                                label="Créditos aplicados na fatura"
-                                text="Créditos de devoluções ou de outras faturas podem abater esta cobrança. O valor aplicado já está considerado no saldo a pagar."
-                              />
-                            </dt>
-                            <dd>{value(bill.creditApplied)}</dd>
-                          </div>
-                          <div>
-                            <dt>A pagar</dt>
-                            <dd className={bill.remaining > 0 ? 'negative' : undefined}>
-                              {value(bill.remaining)}
-                            </dd>
-                          </div>
-                        </dl>
+                        <CardBillSummary bill={bill} totalAction={billTotalAction} />
                         <div className="card-bill-status">
-                          <span className={`bill-state state-${bill.state}`}>
-                            {states[bill.state]}
-                          </span>
+                          <CardBillState bill={bill} />
                           <span>
                             Fechamento {shortDate(bill.closingDate)} · vencimento{' '}
                             {shortDate(bill.dueDate)}

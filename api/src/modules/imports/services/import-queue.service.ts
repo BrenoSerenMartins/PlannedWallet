@@ -1,4 +1,3 @@
-import { pocketMovement } from './pocket-matching.js';
 import { ImportInvoices } from '../../../core/integration/import-invoices.js';
 import { randomUUID } from 'node:crypto';
 import {
@@ -14,7 +13,7 @@ import { DatabaseService } from '../../../core/database/index.js';
 import { FinancialCryptoService } from '../../../core/crypto/financial-crypto.js';
 import { ImportsService } from './imports.service.js';
 import { pdfPasswords, type PdfCredentials } from '../../../core/financial-files/pdf-passwords.js';
-import { estimatedInstallmentYearWarning } from '../../../core/financial-files/invoice-values.js';
+import { isEstimatedInstallmentYearWarning } from '../../../core/financial-files/invoice-values.js';
 import {
   comparableCounterpartyIdentifier,
   isSpecificCounterpartyIdentifier,
@@ -415,7 +414,7 @@ export class ImportQueueService implements OnModuleInit, OnModuleDestroy {
               : draft.reconciliation.some((item) => item.confidence === 'ambiguous')
                 ? 'Algumas compras têm mais de um vínculo possível. Confira a conciliação.'
                 : draft.parsed.warnings.find(
-                    (warning) => warning !== estimatedInstallmentYearWarning,
+                    (warning) => !isEstimatedInstallmentYearWarning(warning),
                   );
         if (!reason && draft.status === 'review') {
           return {
@@ -454,14 +453,11 @@ export class ImportQueueService implements OnModuleInit, OnModuleDestroy {
           ? await this.statementPaymentLinks(draft, account.institution)
           : { cardPayments: new Set<string>(), links: [] };
       const items = draft.items.filter((item) => !item.duplicateLocked);
+      const hasBankBalanceReference =
+        account.institution === 'mercado_pago' &&
+        draft.reconciliationCapability === 'running_balance' &&
+        draft.items.every((item) => !!item.sourceOperationId);
       const reasons = [
-        items.some(
-          (item) =>
-            item.selected &&
-            item.pocketMovement &&
-            item.pocketId === undefined &&
-            pocketMovement(account.institution, item.transactionType, item.description)?.recognized,
-        ) && 'Há transferências de reserva. Escolha o cofrinho na revisão.',
         items.some(
           (item) =>
             item.selected && item.pocketReferenceKey && item.pocketReferenceCovered === undefined,
@@ -471,6 +467,7 @@ export class ImportQueueService implements OnModuleInit, OnModuleDestroy {
           'Este extrato já tem um histórico. Confira a revisão existente.',
         draft.openingMismatch &&
           !draft.willInitializeOpening &&
+          !hasBankBalanceReference &&
           'O saldo inicial do extrato difere do saldo registrado na conta.',
         items.some((item) => item.action === 'review' || item.duplicateCandidate) &&
           'Há movimentos com possíveis duplicidades ou vínculos pendentes.',
@@ -485,6 +482,7 @@ export class ImportQueueService implements OnModuleInit, OnModuleDestroy {
           (item) =>
             item.selected &&
             !item.cardId &&
+            !(item.pocketMovement && item.pocketId !== undefined) &&
             (cardPayments.has(item.id) || cardPaymentDescription.test(item.description)) &&
             !links.some((link) => link.itemId === item.id),
         ) && 'Há pagamentos de cartão que precisam ser vinculados a uma fatura.',
@@ -550,6 +548,7 @@ export class ImportQueueService implements OnModuleInit, OnModuleDestroy {
         item.selected &&
         !item.cardId &&
         !item.refundOfId &&
+        !(item.pocketMovement && item.pocketId !== undefined) &&
         item.amount < 0 &&
         (item.action === 'create' || (item.action === 'reconcile' && item.linkedTransactionId)),
     );

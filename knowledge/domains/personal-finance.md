@@ -201,7 +201,7 @@ Statements predating the account opening may be uploaded and retained in history
 
 ## Cofrinhos and account reserves
 
-Cofrinhos are reserve accounts linked to a parent bank account. Deposits and withdrawals are paired transfers. They move cash between the parent and the reserve without changing income, expenses, or consolidated wealth. Mercado Pago reserve descriptions can match an existing cofrinho by name or a previously confirmed alias. A new or ambiguous destination stays in review.
+Cofrinhos are reserve accounts linked to a parent bank account. Deposits and withdrawals are paired transfers. They move cash between the parent and the reserve without changing income, expenses, or consolidated wealth. Mercado Pago reserve descriptions can match an existing cofrinho by name or a previously confirmed alias. An unmatched or ambiguous reserve movement defaults to a neutral transfer in the bank account and can be linked to a cofrinho later.
 
 When a statement movement falls on the date of a manual reserve balance reference, review asks whether the reference already includes that movement. Confirmation still records both transfer legs. The reserve balance applies the movement only when it was outside the reference, and changing the reference requires a fresh decision.
 

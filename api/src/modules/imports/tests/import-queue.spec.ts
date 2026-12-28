@@ -106,14 +106,68 @@ it('requeues a retained source with the supplied password and its original autom
   ]);
 });
 
-it('confirms automatically when the only warning is an estimated installment year', async () => {
+it.each([
+  estimatedInstallmentYearWarning,
+  'O ano de compras parceladas sem data completa foi estimado. Confira antes de confirmar.',
+])('confirms automatically with an estimated installment year (%s)', async (warning) => {
   const { drain, invoices, saved } = setupQueue();
   const draft = await invoices.import();
-  draft.parsed.warnings = [estimatedInstallmentYearWarning];
+  draft.parsed.warnings = [warning];
   await drain();
   expect(invoices.confirm).toHaveBeenCalledWith('invoice-id', '1');
   expect(saved.mock.calls[0][0][1]).toBe('completed');
 });
+
+it('keeps a reconciliation warning alongside an estimated year', async () => {
+  const { drain, invoices, saved } = setupQueue();
+  const draft = await invoices.import();
+  const reason = 'As compras identificadas não somam o total da fatura.';
+  draft.parsed.warnings = [estimatedInstallmentYearWarning, reason];
+  await drain();
+  expect(invoices.confirm).not.toHaveBeenCalled();
+  expect(saved.mock.calls[0][0]).toEqual(expect.arrayContaining(['review', reason]));
+});
+
+it.each([
+  ['mercado_pago', 'running_balance', 'source-id', true],
+  ['mercado_pago', 'running_balance', null, false],
+  ['mercado_pago', 'partial', 'source-id', false],
+  ['c6', 'running_balance', 'source-id', false],
+])(
+  'uses the statement balance reference when available (%s, %s, %s)',
+  async (institution, reconciliationCapability, sourceOperationId, canConfirm) => {
+    const { drain, imports, saved } = setupQueue();
+    imports.detect.mockResolvedValue({ kind: 'account_statement', institution });
+    imports.sourceAccount.mockResolvedValue({ id: 'account-id', institution });
+    imports.upload.mockResolvedValue({
+      id: 'statement-id',
+      status: 'draft',
+      version: 1,
+      openingMismatch: true,
+      willInitializeOpening: false,
+      reconciliationCapability,
+      items: [
+        {
+          action: 'create',
+          selected: true,
+          transactionType: 'income',
+          description: 'Pix recebido',
+          sourceOperationId,
+        },
+      ],
+    });
+    await drain();
+    if (canConfirm) {
+      expect(imports.confirm).toHaveBeenCalledWith('statement-id', 1, 'queue:job-id');
+      expect(saved.mock.calls[0][0][1]).toBe('completed');
+    } else {
+      expect(imports.confirm).not.toHaveBeenCalled();
+      expect(saved.mock.calls[0][0]).toEqual(
+        expect.arrayContaining(['review', expect.stringContaining('saldo inicial do extrato')]),
+      );
+    }
+  },
+);
 
 it('stores a safe diagnostic for unexpected failures without exposing error details', async () => {
   const { drain, crypto, saved } = setupQueue();
@@ -149,8 +203,11 @@ it.each([false, true])(
           : {
               action: 'create',
               selected: true,
-              transactionType: 'expense',
-              description: 'Mercado',
+              transactionType: 'transfer',
+              description: 'Dinheiro reservado Pagamento de fatura',
+              amount: -500,
+              pocketMovement: true,
+              pocketId: null,
             },
       ],
     });

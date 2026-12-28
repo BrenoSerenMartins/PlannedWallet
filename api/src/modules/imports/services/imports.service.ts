@@ -243,7 +243,7 @@ export class ImportsService {
       const eligible = movement && item.action === 'create' && !item.refundOfId && !item.cardId;
       const pocketId = eligible
         ? item.pocketId === undefined
-          ? matchPocket(pockets, movement)
+          ? (matchPocket(pockets, movement) ?? (movement.recognized ? null : undefined))
           : item.pocketId
         : undefined;
       const pocketReferenceKey = manualBalanceReferenceKey(
@@ -569,18 +569,6 @@ export class ImportsService {
           throw new ConflictException('Resolva as pendências de conciliação antes de confirmar.');
         if (!selected.length && !skippedDuplicates)
           throw new UnprocessableEntityException('Selecione ao menos um movimento.');
-        if (
-          creating.some(
-            (item) =>
-              item.pocketId === undefined &&
-              item.pocketMovement &&
-              pocketMovement(accountBefore.institution, item.transactionType, item.description)
-                ?.recognized,
-          )
-        )
-          throw new UnprocessableEntityException(
-            'Escolha o cofrinho ou mantenha a movimentação neutra na revisão.',
-          );
         if (
           creating.some(
             (item) => item.pocketReferenceKey && item.pocketReferenceCovered === undefined,

@@ -601,23 +601,19 @@ it('rereads only the same source file and rejects stale versions, foreign scopes
     reprocessing.reprocess(draft.id, draft.version, { source: { buffer, statement } }),
   );
   expect(reread.items.map((item) => item.id)).toEqual(draft.items.map((item) => item.id));
-  await db.forUser(db.user, async () => {
-    let reviewed = reread;
-    for (const item of reread.items.filter(
-      (entry) => entry.pocketMovement && entry.pocketId === undefined,
-    ))
-      reviewed = await imports.review(
-        draft.id,
-        item.id,
-        {
-          selected: true,
-          transactionType: 'transfer',
-          pocketId: null,
-        },
-        String(reviewed.version),
-      );
-    return imports.confirm(draft.id, reviewed.version, 'reprocess-confirmed');
-  });
+  expect(reread.items).toContainEqual(
+    expect.objectContaining({ pocketMovement: true, pocketId: null, transactionType: 'transfer' }),
+  );
+  await db.forUser(db.user, () => imports.confirm(draft.id, reread.version, 'reprocess-confirmed'));
+  const movements = await db.forUser(db.user, () => ledger.exportRecords());
+  expect(movements).toContainEqual(
+    expect.objectContaining({
+      accountId,
+      description: 'Dinheiro reservado Reserva',
+      transactionType: 'transfer',
+      transferGroupId: null,
+    }),
+  );
   const receipt = await db.forUser(db.user, () => imports.preview(draft.id));
   expect(receipt.canReprocess).toBe(false);
   const balance = (await db.forUser(db.user, () => accounts.find(accountId))).balance;

@@ -4,7 +4,13 @@ import { invoiceFilenameDate } from './invoice-filename-date.js';
 import { UnprocessableEntityException } from '@nestjs/common';
 import { parse } from 'csv-parse/sync';
 import { readStatementWorker } from './worker-reader.js';
-import { money, date, installments, validate } from './invoice-values.js';
+import {
+  money,
+  date,
+  installments,
+  validate,
+  estimatedInstallmentYearWarning,
+} from './invoice-values.js';
 import { readDetailedInvoice } from './detailed-invoice-reader.js';
 
 export type CardInvoiceLine = {
@@ -83,9 +89,7 @@ export function readMercadoPagoInvoice(
   }
   const result = validate(lines, billMonth, 'pdf', money(total[1]));
   if (lines.some((line) => line.installmentNumber))
-    result.warnings.push(
-      'O ano de compras parceladas sem data completa foi estimado. Confira antes de confirmar.',
-    );
+    result.warnings.push(estimatedInstallmentYearWarning);
   const purchases = lines.reduce((sum, line) => sum + line.amount, 0);
   const summary = cover.join(' ');
   const issued = summary.match(/Emitida em:\s*(\d{2}\/\d{2}\/\d{4})/i);

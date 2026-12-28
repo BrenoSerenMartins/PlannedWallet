@@ -16,7 +16,8 @@ import { useWorkspace } from '../features/workspaces/workspace-provider';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { jsonBody, request } from '../shared/api/client';
 import type { components } from '../shared/api/generated';
-import { Suspense, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { Tooltip } from '../shared/ui/tooltip';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   CreditCard,
@@ -36,10 +37,16 @@ import {
   Eye,
   EyeOff,
   ScanSearch,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Plus,
+  Layers,
+  TrendingUp,
 } from 'lucide-react';
 import { useAuth } from '../features/auth/auth-provider';
 import { Loading, Logo, Modal } from '../shared/ui/primitives';
 import { BrandSymbol } from '../shared/ui/brand-symbol';
+const QuickEntry = lazy(() => import('../features/transactions/components/quick-entry'));
 const navigation = [
   { to: '/', label: 'Visão geral', mobile: 'Início', Icon: House },
   { to: '/planning', label: 'Planejamento', mobile: 'Planejar', Icon: CalendarDays },
@@ -51,7 +58,7 @@ const navigation = [
     to: '/wealth',
     label: 'Investimentos e patrimônio',
     mobile: 'Patrimônio',
-    Icon: ChartNoAxesCombined,
+    Icon: TrendingUp,
   },
   { to: '/recognition', label: 'Revisão assistida', mobile: 'Revisão', Icon: ScanSearch },
   { to: '/imports', label: 'Importações', mobile: 'Importações', Icon: Upload },
@@ -63,7 +70,7 @@ const navigation = [
     Icon: UsersRound,
   },
   { to: '/settings', label: 'Ajustes', mobile: 'Ajustes', Icon: Settings },
-  { to: '/workspaces', label: 'Gerenciar espaços', mobile: 'Espaços', Icon: FolderTree },
+  { to: '/workspaces', label: 'Gerenciar espaços', mobile: 'Espaços', Icon: Layers },
 ];
 const primaryPaths = ['/', '/planning', '/cards', '/transactions', '/imports'];
 function isTourRoute(path: string) {
@@ -148,9 +155,38 @@ function ShellContent() {
     }
   }, []);
   const [more, setMore] = useState(false);
+  const [online, setOnline] = useState(navigator.onLine);
+  const [quickEntry, setQuickEntry] = useState(false);
+  useEffect(() => {
+    setQuickEntry(false);
+  }, [location.key, active?.id]);
+  const [compact, setCompact] = useState(() => {
+    try {
+      return localStorage.getItem('plannedwallet-compact-nav') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const toggleLabel = compact ? 'Expandir menu' : 'Recolher menu';
+  const canAdd =
+    !demoMode && !!active && !active.onboardingPending && location.pathname !== '/transactions';
+  const addEntry = canAdd && (
+    <button
+      type="button"
+      className="quick-entry"
+      disabled={!online}
+      onClick={() => {
+        setMore(false);
+        setQuickEntry(true);
+      }}
+      aria-label="Registrar lançamento"
+    >
+      <Plus size={18} />
+      <span>Novo lançamento</span>
+    </button>
+  );
   const [creatingWorkspace, setCreatingWorkspace] = useState(false);
   const menuTrigger = useRef<HTMLButtonElement | null>(null);
-  const [online, setOnline] = useState(navigator.onLine);
   const [update, setUpdate] = useState<ServiceWorker | null>(null);
   useEffect(() => {
     const change = () => setOnline(navigator.onLine);
@@ -268,21 +304,43 @@ function ShellContent() {
     <div
       className={`app-shell premium-app${arriving ? ' app-entry' : ''}`}
       data-page={location.pathname}
+      data-compact={compact}
       onAnimationEnd={(event) => {
         if (event.target === event.currentTarget && event.animationName === 'app-arrive')
           setArriving(false);
       }}
     >
       <aside className="desktop-sidebar" aria-label="Menu lateral">
-        <NavLink to="/" className="sidebar-brand" aria-label={`${productName} — início`}>
-          <Logo />
-        </NavLink>
+        <div className="sidebar-top">
+          <NavLink to="/" className="sidebar-brand" aria-label={`${productName} — início`}>
+            <Logo />
+          </NavLink>
+          <Tooltip text={toggleLabel}>
+            <button
+              type="button"
+              className="rail-toggle"
+              aria-label={toggleLabel}
+              aria-expanded={!compact}
+              onClick={() => {
+                setCompact(!compact);
+                try {
+                  localStorage.setItem('plannedwallet-compact-nav', compact ? '0' : '1');
+                } catch {
+                  /* Optional preference */
+                }
+              }}
+            >
+              {compact ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}
+            </button>
+          </Tooltip>
+        </div>
         {workspaceSwitcher}
+        {compact && addEntry ? <Tooltip text="Novo lançamento">{addEntry}</Tooltip> : addEntry}
         <nav aria-label="Navegação principal">
           {[
-            { title: 'Principal', paths: [...primaryPaths, '/accounts'] },
+            { title: 'Dia a dia', paths: [...primaryPaths, '/accounts'] },
             {
-              title: 'Patrimônio e organização',
+              title: 'Organização',
               paths: ['/wealth', '/analytics', '/categories', '/counterparties', '/recognition'],
             },
             { title: 'Sistema', paths: ['/settings', '/workspaces'] },
@@ -297,7 +355,7 @@ function ShellContent() {
                 <h2>{title}</h2>
                 {paths.map((path) => {
                   const { to, label, mobile, Icon } = navigation.find((item) => item.to === path)!;
-                  return (
+                  const destination = (
                     <NavLink
                       key={to}
                       to={to}
@@ -308,6 +366,13 @@ function ShellContent() {
                       <Icon size={18} aria-hidden="true" />
                       <span>{to === '/transactions' ? 'Extrato' : mobile}</span>
                     </NavLink>
+                  );
+                  return compact ? (
+                    <Tooltip key={to} text={label}>
+                      {destination}
+                    </Tooltip>
+                  ) : (
+                    destination
                   );
                 })}
               </section>
@@ -332,7 +397,7 @@ function ShellContent() {
           <div className="header-actions">
             {home && !demoMode && (
               <NavLink to="/analytics" className="home-header-overview">
-                Seu dinheiro, em perspectiva <ArrowUpRight size={15} aria-hidden="true" />
+                Ver métricas <ArrowUpRight size={15} aria-hidden="true" />
               </NavLink>
             )}
             <button
@@ -382,6 +447,16 @@ function ShellContent() {
             }}
             aria-label="Abrir mais funções"
             data-tour="more"
+            aria-expanded={more}
+            className={
+              navigation.some(
+                (item) =>
+                  !primaryPaths.includes(item.to) &&
+                  (location.pathname === item.to || location.pathname.startsWith(item.to + '/')),
+              )
+                ? 'active'
+                : undefined
+            }
           >
             <Ellipsis size={21} strokeWidth={1.7} aria-hidden="true" />
             <span>Mais</span>
@@ -435,12 +510,12 @@ function ShellContent() {
         open={more}
         onOpenChange={setMore}
         title="Menu do espaço"
-        description="Acesse as áreas e gerencie seus espaços."
         onCloseAutoFocus={(event) => {
           event.preventDefault();
           menuTrigger.current?.focus();
         }}
       >
+        {addEntry}
         <nav className="more-menu" aria-label="Mais funções">
           {[
             {
@@ -489,6 +564,13 @@ function ShellContent() {
             <strong>{name}</strong>
             <span>{session?.user.email}</span>
           </div>
+        )}
+      </Modal>
+      <Modal open={quickEntry && canAdd} onOpenChange={setQuickEntry} title="Novo lançamento">
+        {quickEntry && canAdd && (
+          <Suspense fallback={<Loading />}>
+            <QuickEntry key={active?.id} close={() => setQuickEntry(false)} />
+          </Suspense>
         )}
       </Modal>
     </div>

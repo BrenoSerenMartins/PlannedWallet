@@ -22,7 +22,8 @@ import {
 import { Plus, SlidersHorizontal } from 'lucide-react';
 import { useAuth } from '../auth/auth-provider';
 import { request } from '../../shared/api/client';
-import type { Account, Category, Collection, Transaction } from '../../shared/api/resources';
+import type { Collection, Transaction } from '../../shared/api/resources';
+import { useTransactionOptions } from './use-transaction-options';
 import { Button, EmptyState, ErrorState, Loading, Modal } from '../../shared/ui/primitives';
 import { MovementTable } from './components/movement-table';
 import { monthDates, shiftMonth } from '../../shared/formatting/month';
@@ -136,14 +137,7 @@ export function TransactionsPage({ scopedAccount }: { scopedAccount?: string } =
       setOpen(true);
     }
   }, [requestedTransaction.data, scopedAccount, transactionId]);
-  const accounts = useQuery({
-    queryKey: [session?.user.id, 'accounts'],
-    queryFn: () => request<Account[]>('/accounts'),
-  });
-  const categories = useQuery({
-    queryKey: [session?.user.id, 'categories'],
-    queryFn: () => request<Category[]>('/categories'),
-  });
+  const { accounts, categories } = useTransactionOptions();
   const query = new URLSearchParams({
     limit: '50',
     ...(account ? { accountId: account } : {}),

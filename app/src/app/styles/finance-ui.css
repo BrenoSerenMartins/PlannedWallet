@@ -1,0 +1,471 @@
+/* Shared geometry for the signed-in workspace. */
+:root[data-ui='bento'] .app-shell {
+  --rail-width: 248px;
+  --grad-card: var(--bg-surface);
+  --grad-hero: color-mix(in srgb, var(--bg-surface), var(--gold-primary) 5%);
+  --shadow-soft: none;
+  --shadow-gold: none;
+  --shadow: none;
+  --shadow-pressed: none;
+  --radius-lg: 18px;
+  --radius-hero: 20px;
+  --radius-sm: 10px;
+  --panel-padding: clamp(16px, 2vw, 24px);
+  font-variant-numeric: tabular-nums;
+}
+:root[data-ui='bento'][data-theme='dark']:has(.app-shell) {
+  --bg-surface: #141519;
+  --surface: var(--bg-surface);
+  --bg-elevated: #1e2026;
+  --surface-soft: var(--bg-elevated);
+  --surface-raised: var(--bg-elevated);
+  --success: #42d699;
+  --positive: var(--success);
+  --danger: #ff7979;
+  --negative: var(--danger);
+  --gold-primary: #e5c158;
+  --gold-soft: #f6d77b;
+  --gold-muted: #e5c15818;
+}
+:root[data-ui='bento'] body .app-shell[data-compact='true'] {
+  --rail-width: 76px;
+}
+.sidebar-top,
+.rail-toggle,
+.quick-entry {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.sidebar-top {
+  justify-content: space-between;
+}
+.rail-toggle {
+  width: 34px;
+  height: 36px;
+  flex-shrink: 0;
+  background: none;
+  border: 0;
+  border-radius: 9px;
+  color: var(--muted);
+  cursor: pointer;
+}
+.rail-toggle:hover {
+  background: var(--surface-soft);
+  color: var(--text);
+}
+body button.quick-entry {
+  width: 100%;
+  min-height: 44px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--gold-primary);
+  color: var(--accent-text);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+body button.quick-entry:hover {
+  background: var(--gold-hover);
+}
+body button.quick-entry:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+.quick-entry + .more-menu {
+  margin-top: 18px;
+}
+@media (min-width: 1024px) {
+  :root[data-ui='bento'] body .desktop-sidebar .logo-wordmark {
+    font-size: 18px;
+  }
+  :root[data-ui='bento'] body .desktop-sidebar .logo-symbol {
+    width: 31px;
+    height: 31px;
+  }
+  .desktop-sidebar nav a[aria-current='page'] {
+    font-weight: 600;
+  }
+  .desktop-sidebar nav section + section {
+    border-top: 1px solid var(--border);
+    padding-top: clamp(6px, 1vh, 12px);
+  }
+  .desktop-sidebar nav h2 {
+    margin-bottom: 6px;
+  }
+  .desktop-sidebar nav a:focus-visible {
+    outline-offset: -2px;
+  }
+  [data-compact='true'] .sidebar-top {
+    flex-direction: column;
+  }
+  [data-compact='true']
+    .desktop-sidebar
+    :is(
+      .logo-wordmark,
+      nav a span,
+      nav h2,
+      .quick-entry span,
+      .select-trigger > span,
+      .select-trigger > svg
+    ) {
+    display: none;
+  }
+  [data-compact='true'] .desktop-sidebar nav a {
+    justify-content: center;
+    padding-inline: 0;
+  }
+  :root[data-ui='bento'] body [data-compact='true'] .workspace-switcher .select-trigger {
+    min-width: 0;
+    width: 100%;
+    padding: 0;
+    min-height: 44px;
+  }
+  [data-compact='true'] .desktop-sidebar .space-menu-avatar {
+    inset-inline-start: 50%;
+    translate: -50% -50%;
+  }
+  :root[data-ui='bento'] body .app-shell .app-header {
+    min-height: 60px;
+  }
+  :root[data-ui='bento'] body .app-shell .page-content .page-header {
+    margin-block: 0 20px;
+  }
+  :root[data-ui='bento'] body .app-shell .bento-dashboard .balance-hero {
+    min-height: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 14px 36px;
+    padding: var(--panel-padding);
+    align-items: center;
+  }
+  .balance-hero > * {
+    grid-column: 1/-1;
+  }
+  .balance-hero > :is(.hero-topline, .hero-balance) {
+    grid-column: 1;
+  }
+  :root[data-ui='bento'] body .app-shell .balance-hero .hero-balance {
+    margin: 0;
+  }
+  :root[data-ui='bento'] body .app-shell .balance-hero .hero-budget {
+    grid-area: 1/2/3/3;
+    margin: 0;
+  }
+  :root[data-ui='bento'] body .app-shell .balance-hero .hero-pockets {
+    margin: 0;
+    border-top: 1px solid var(--border);
+    padding-top: 14px;
+  }
+  :root[data-ui='bento'] body .page-content .bento-dashboard .home-month-column > .bento-kpi {
+    min-height: 128px;
+    padding: var(--panel-padding);
+    gap: 8px 12px;
+  }
+}
+@media (min-width: 1024px) and (max-height: 940px) {
+  .desktop-sidebar nav h2 {
+    display: none;
+  }
+  .desktop-sidebar nav a {
+    min-height: clamp(30px, 4.6vh, 40px);
+  }
+  [data-compact='true'] .desktop-sidebar .sidebar-top {
+    gap: 2px;
+  }
+}
+:root[data-ui='bento']
+  body
+  .app-shell
+  .page-content
+  :is(.search-field, .select-trigger):not(:focus-within) {
+  box-shadow: none;
+}
+:root[data-ui='bento']
+  body
+  .app-shell
+  .page-content
+  .transactions-page
+  .ledger-table-area
+  .movement-table {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  padding: 0;
+  border-radius: 0;
+}
+:root[data-ui='bento'] body .app-shell .transactions-page .movement-typebar .view-switcher {
+  padding: 0;
+  gap: 6px;
+  border: 0;
+  background: transparent;
+  border-radius: 0;
+  box-shadow: none;
+}
+:root[data-ui='bento'] body .app-shell .transactions-page .movement-typebar .view-switcher button {
+  border-radius: 999px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+}
+:root[data-ui='bento']
+  body
+  .app-shell
+  .transactions-page
+  .movement-typebar
+  .view-switcher
+  button[aria-pressed='true'] {
+  background: var(--gold-muted);
+  border-color: var(--gold-primary);
+  color: var(--gold-soft);
+}
+:root[data-ui='bento']
+  body
+  .app-shell
+  .page-content
+  :is(.panel, .bento-soft-card, .bento-hero-gold, .ledger-table-area) {
+  box-shadow: none;
+}
+:root[data-ui='bento']
+  body
+  .app-shell
+  .page-content
+  :is(.planning-metric.metric-contribution, .planning-monthly-pair .planning-metric) {
+  padding: var(--panel-padding);
+}
+:root[data-ui='bento'] body .app-shell .page-content .planning-small-metric-value {
+  margin-block: 12px;
+}
+:root[data-ui='bento'] body .app-shell .page-content .planning-small-metric-foot {
+  margin-top: 10px;
+}
+:root[data-ui='bento']
+  body
+  .transactions-page
+  .movements-workbench
+  :is(.movement-toolbar, .movement-typebar) {
+  background: none;
+  border: 0;
+  box-shadow: none;
+  padding: 0;
+  gap: 8px;
+}
+:root[data-ui='bento'] body .transactions-page .movements-workbench .movement-typebar {
+  margin-block: 12px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  flex-wrap: nowrap;
+}
+.movement-typebar button {
+  flex-shrink: 0;
+}
+body .transactions-page .movement-table .movement-day-heading {
+  margin: 18px 0 6px;
+}
+body .transactions-page .movement-table tbody:first-of-type .movement-day-heading {
+  margin-top: 0;
+}
+body .transactions-page .movement-table .movement-entry {
+  gap: 12px;
+  padding: 12px 4px;
+}
+body .transactions-page .movement-table .movement-description-button {
+  font-weight: 600;
+  line-height: 1.4;
+}
+body .transactions-page .movement-table .movement-context {
+  margin-top: 4px;
+  font-size: 12px;
+  line-height: 1.45;
+}
+body .movement-table .cell-amount strong {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+@media (max-width: 1023px) {
+  :root[data-ui='bento'] body .app-shell .bento-dashboard .quick-actions {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 4px;
+    padding: 4px 0;
+  }
+  .quick-actions .quick-action {
+    min-width: 0;
+    font-size: clamp(10px, 2.8vw, 12px);
+    gap: 6px;
+  }
+  .quick-actions .quick-action .soft-btn {
+    width: min(100%, 52px);
+    height: 48px;
+    border-radius: 14px;
+    box-shadow: none;
+  }
+  :root[data-ui='bento'] body .app-shell .balance-hero {
+    padding: 18px;
+  }
+  :root[data-ui='bento'] body .app-shell .balance-hero .hero-balance {
+    margin-top: 10px;
+  }
+  .balance-hero .hero-pockets {
+    margin-top: 14px;
+  }
+  .balance-hero .hero-pockets > div {
+    flex: 1 1 auto;
+  }
+  :root[data-ui='bento'] body nav.bottom-nav {
+    background: var(--bg-surface);
+    backdrop-filter: none;
+    border-radius: 20px;
+    box-shadow: 0 3px 14px #0001;
+  }
+  :root[data-ui='bento'] body nav.bottom-nav > :is(a, button) {
+    border-radius: 14px;
+    font-size: clamp(9px, 2.7vw, 12px);
+    font-weight: 500;
+    gap: 4px;
+  }
+  :root[data-ui='bento'] body nav.bottom-nav > :is(a, button).active {
+    background: var(--gold-muted);
+    color: var(--gold-soft);
+    filter: none;
+    border-color: transparent;
+    font-weight: 600;
+  }
+  :root[data-ui='bento'] body .app-shell .app-header {
+    background: var(--bg-base);
+    border-bottom: 1px solid var(--border);
+  }
+  body .more-menu .more-menu-group {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  body .more-menu .more-menu-group h3 {
+    grid-column: 1/-1;
+    margin: 4px 0;
+    font-size: 13px;
+  }
+  body .more-menu .more-menu-group a {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px;
+    background: var(--surface-soft);
+    font-size: 13px;
+    line-height: 1.35;
+    min-width: 0;
+  }
+  body .more-menu .more-menu-group a > svg:first-child {
+    flex-shrink: 0;
+    color: var(--accent);
+  }
+  body .more-menu .more-menu-group a > svg:last-child {
+    display: none;
+  }
+  body .more-menu .more-menu-group a.active {
+    background: var(--gold-muted);
+    color: var(--gold-soft);
+  }
+}
+@media (max-width: 600px) {
+  body .app-shell .accounts-page .account-record-main {
+    grid-template-columns: 36px minmax(0, 1fr) 44px;
+    gap: 8px 12px;
+    padding-top: 0;
+  }
+  body .app-shell .accounts-page .account-record-value {
+    grid-area: 2/1/3/-1;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    gap: 8px;
+    margin: 4px 0;
+  }
+  body .app-shell .accounts-page .account-record-value strong {
+    font-size: 18px;
+    font-weight: 650;
+    white-space: nowrap;
+  }
+  body .app-shell .accounts-page .account-record-actions {
+    padding: 0;
+    border-top: 1px solid var(--border);
+  }
+  :root[data-ui='bento'] body .app-shell .transactions-page .ledger-table-area {
+    padding: 12px;
+  }
+  body .transactions-page .movement-table .movement-entry {
+    gap: 4px 8px;
+    padding: 12px 0;
+    align-items: start;
+  }
+  body .transactions-page .movement-entry .movement-identity {
+    gap: 8px;
+  }
+  body .transactions-page .movement-entry .cell-amount {
+    padding-top: 0;
+  }
+  body .transactions-page .movement-entry .cell-status {
+    margin: 0;
+  }
+  body .transactions-page .movement-entry .movement-direction {
+    width: 28px;
+    height: 28px;
+  }
+  body .transactions-page .movement-entry .movement-description-button {
+    font-size: 14px;
+  }
+  body .transactions-page .movement-typebar button {
+    min-height: 38px;
+  }
+}
+.planning-to-date {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.planning-to-date strong {
+  color: var(--text);
+  white-space: nowrap;
+}
+:root[data-ui='bento']
+  body
+  .app-shell
+  .balance-hero
+  .hero-budget[data-over='true']
+  .gold-progress
+  span {
+  background: var(--negative);
+}
+.hero-budget[data-over='true'] > div:first-child > span {
+  color: var(--negative);
+}
+:root[data-ui='bento'] body .app-shell .transactions-page .movement-new-button {
+  background: var(--gold-muted);
+  color: var(--gold-soft);
+  border-radius: 12px;
+}
+@media (min-width: 1220px) {
+  body .app-shell .accounts-page .accounts-grid:has(.account-record ~ .account-record) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+  .accounts-grid .account-list-caption {
+    grid-column: 1/-1;
+  }
+  body .app-shell .accounts-page .account-record-value strong {
+    font-size: 22px;
+    font-weight: 650;
+  }
+}
+@media (max-width: 359px) {
+  body .more-menu .more-menu-group {
+    grid-template-columns: 1fr;
+  }
+  body .transactions-page .movement-entry .movement-direction {
+    display: none;
+  }
+}

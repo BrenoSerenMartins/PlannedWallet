@@ -4,10 +4,10 @@ import type { ReactNode } from 'react';
 import { HelpTip } from '../../../shared/ui/tooltip';
 import { ArrowDownLeft, ArrowUpRight, ChevronLeft, ChevronRight } from 'lucide-react';
 import type { MonthlyPlan } from '../../../shared/api/resources';
-import { dateToday, money } from '../../../shared/formatting/money';
+import { dateToday, money as formatMoney } from '../../../shared/formatting/money';
+import { useFinancialVisibility } from '../../../shared/privacy/financial-visibility';
 import { MonthPicker } from '../../../shared/ui/controls/month-picker';
 import { shiftMonth } from '../../../shared/formatting/month';
-const display = (value: number | null) => (value === null ? 'Não definido' : money(value));
 export function PlanningSummary({
   plan,
   onEditPlan,
@@ -24,6 +24,9 @@ export function PlanningSummary({
   periodActions?: ReactNode;
 }) {
   const { totals: t } = plan;
+  const { visible } = useFinancialVisibility();
+  const money = (value: number) => (visible ? formatMoney(value) : '••••••');
+  const display = (value: number | null) => (value === null ? 'Não definido' : money(value));
   const closedMonth = month < dateToday().slice(0, 7);
   const projectedResult =
     plan.projectedResult === undefined
@@ -98,6 +101,11 @@ export function PlanningSummary({
           <div className="planning-result-mainline">
             <strong className="planning-result-value">{display(headlineValue)}</strong>
           </div>
+          {!closedMonth && projectedResult !== null && (
+            <div className="planning-to-date">
+              Resultado até agora <strong>{money(t.actualResult)}</strong>
+            </div>
+          )}
           {opening != null && projectedResult !== null && (
             <dl className="planning-result-parts">
               <div>

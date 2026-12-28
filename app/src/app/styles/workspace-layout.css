@@ -4,7 +4,7 @@
   --text-section: 1rem;
   --text-title: 0.875rem;
   --text-meta: 0.75rem;
-  --text-secondary: #a1a1aa;
+  --text-secondary: #b0b1ba;
   --radius-hero: 22px;
   --radius-bento: 16px;
   --radius-md: 12px;
@@ -16,7 +16,7 @@
   --text-secondary: #67666d;
   --bg-surface: #fff;
   --bg-elevated: #edf0f4;
-  --grad-card: linear-gradient(165deg, #fff, #f8fafc);
+  --grad-card: var(--bg-surface);
   --sidebar-surface: var(--bg-surface);
 }
 
@@ -323,10 +323,11 @@
     position: fixed;
     z-index: 45;
     inset: 0 auto 0 0;
-    width: 240px;
+    width: var(--rail-width);
     flex-direction: column;
-    gap: 16px;
-    padding: 24px 16px;
+    gap: clamp(8px, 1.6vh, 16px);
+    padding: 16px 12px;
+    scrollbar-width: none;
     overflow-y: auto;
     background: var(--sidebar-surface);
     border-right: var(--border-subtle);
@@ -340,7 +341,7 @@
   }
   .desktop-sidebar nav {
     display: grid;
-    gap: 16px;
+    gap: clamp(8px, 1.6vh, 16px);
   }
   .desktop-sidebar nav h2 {
     margin: 0 8px 5px;
@@ -352,7 +353,7 @@
     display: flex;
     align-items: center;
     gap: 10px;
-    min-height: 38px;
+    min-height: clamp(34px, 4.5vh, 44px);
     padding: 6px 10px;
     border-radius: var(--radius-sm);
     color: var(--text-secondary);
@@ -364,7 +365,7 @@
     color: var(--gold-soft);
   }
   :root[data-ui='bento'] body .premium-app .app-main {
-    margin-inline: 240px 0;
+    margin-inline: var(--rail-width) 0;
     width: auto;
     max-width: none;
   }
@@ -383,7 +384,7 @@
     max-width: 1264px;
     width: 100%;
     margin-inline: auto;
-    padding: 28px 32px;
+    padding: 12px 32px 40px;
   }
   :root[data-ui='bento']
     body

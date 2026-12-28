@@ -3,6 +3,8 @@
 The visual revision covers the entire product: overview, accounts, movements and detail forms, file upload and review, budget, commitments, category groups, counterparties, cards/bills, investments/net worth, settings/data controls, workspaces and authentication.
 
 ## Design ownership
+
+The authenticated workspace uses flat surfaces in `finance-ui.css`. The desktop rail switches between 248px and 76px and stores only the display preference locally. Compact links retain accessible names and tooltips. On mobile, secondary destinations are in Mais. The desktop rail and Mais open the same transaction form in context, except on the ledger which already provides its own action. The form closes on navigation or workspace change. The monthly overview flags overspending and planning separates the realized result from the end-of-month projection.
 - `tokens.css` defines the light/dark neutral palette, financial semantic colours, brand mark, spacing and radii. Green/red describe financial direction; navigation and primary actions do not reuse income green.
 - `experience.css` defines shared surfaces, headers, controls, disclosure patterns, feedback, navigation, portal dialogs and the visual treatment of each feature. Feature styles retain their domain layout, chart and responsive table rules. Rules are scoped to product classes; financial category colours and saved workspace choices are retained.
 - `PageHeader` supplies the same title, optional description and actions hierarchy to all twelve signed-in page variants. This removes competing page-specific heading markup. The auth entry uses the same tokens and controls, with a simple editorial feature list instead of decorative orbit illustrations.

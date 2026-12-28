@@ -2545,6 +2545,26 @@ test('overview preserves balances when historical analysis fails and supports re
 });
 
 for (const width of [390, 1440]) {
+  test(`workspace shortcuts keep the current page at ${width}px`, async ({ page }) => {
+    await signedIn(page);
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto('/planning');
+    await expect(page.locator('.app-loading')).toHaveCount(0);
+    if (width >= 1024) {
+      await page.getByRole('button', { name: 'Recolher menu' }).click();
+      await page.reload();
+      await expect(page.getByRole('button', { name: 'Expandir menu' })).toBeVisible();
+      await expect(page.getByRole('combobox', { name: 'Espaço ativo' })).toBeVisible();
+      await expect(page.locator('.desktop-sidebar')).toHaveCSS('width', '76px');
+    } else await (await appMenuTrigger(page)).click();
+    await page.getByRole('button', { name: 'Registrar lançamento' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Novo lançamento' });
+    await expect(dialog.getByLabel('Valor (R$)')).toBeVisible();
+    await expectNoHorizontalOverflow(page);
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+    await expect(page).toHaveURL(/\/planning/);
+  });
   test(`navigation menu restores keyboard focus and exposes secondary tools at ${width}px`, async ({
     page,
   }) => {
@@ -3974,6 +3994,16 @@ for (const width of [390, 1440])
           await expect(heading).toBeVisible({ timeout: 15000 });
         }
         await expect(page.locator('h1')).toHaveCount(1);
+        await expect(page.locator('.app-loading')).toHaveCount(0);
+        await page.evaluate(async () => {
+          await document.fonts.ready;
+          await Promise.all(
+            document
+              .getAnimations()
+              .filter((a) => a.effect?.getComputedTiming().endTime !== Infinity)
+              .map((a) => a.finished.catch(() => {})),
+          );
+        });
         expect(
           await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
           path,
@@ -4877,7 +4907,12 @@ for (const width of [390, 1440]) {
     await expect(cards).toHaveCount(2);
     const first = (await cards.nth(0).boundingBox())!;
     const second = (await cards.nth(1).boundingBox())!;
-    expect(second.y - first.y - first.height).toBeGreaterThanOrEqual(12);
+    if (width >= 1220) {
+      expect(Math.abs(second.y - first.y)).toBeLessThan(2);
+      expect(second.x - first.x - first.width).toBeGreaterThanOrEqual(12);
+    } else {
+      expect(second.y - first.y - first.height).toBeGreaterThanOrEqual(12);
+    }
     const search = (await page.getByRole('searchbox', { name: 'Buscar contas' }).boundingBox())!;
     const filter = (await page.getByRole('combobox', { name: 'Tipo de conta' }).boundingBox())!;
     const create = (await page.getByRole('button', { name: 'Adicionar conta' }).boundingBox())!;

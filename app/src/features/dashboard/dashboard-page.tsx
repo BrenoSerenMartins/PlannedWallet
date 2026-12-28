@@ -78,7 +78,7 @@ export function DashboardPage() {
               <strong className="hero-balance tabular-nums">
                 {display(snapshot.data.balance)}
               </strong>
-              <div className="hero-budget">
+              <div className="hero-budget" data-over={visible && used !== null && used > 100}>
                 <div>
                   <span>
                     {!visible

@@ -10,6 +10,8 @@ import { Link } from 'react-router-dom';
 import { request, jsonBody } from '../../../shared/api/client';
 import type { Counterparty, CounterpartyCandidate } from '../../../shared/api/resources';
 export function CounterpartyFields({
+  excludeId,
+  storeId,
   categories,
   transactionType,
   accountId,
@@ -28,6 +30,8 @@ export function CounterpartyFields({
   onRemember,
   children,
 }: {
+  excludeId?: string;
+  storeId?: string | null;
   categories: Category[];
   transactionType: string;
   accountId: string;
@@ -170,6 +174,11 @@ export function CounterpartyFields({
               )}
               {apply ? (
                 <RuleSummary
+                  description={description}
+                  sourceKind={sourceKind}
+                  agentId={agent}
+                  excludeId={excludeId}
+                  storeId={storeId}
                   agent={query.data?.find((a) => a.id === agent)}
                   accountId={accountId}
                   category={category}

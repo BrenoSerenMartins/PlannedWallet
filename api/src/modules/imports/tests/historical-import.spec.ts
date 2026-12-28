@@ -842,9 +842,28 @@ it('links a refund within the same statement and neutralizes historical pocket c
   );
   const check = await run(() => imports.monthClosure(draft.id, '2026-01'));
   expect(check).toMatchObject({ neutral: 1, annul: [], missing: [] });
-  await run(() => imports.monthClosure(draft.id, '2026-01', check.token));
+  await run(() =>
+    imports.monthClosure(draft.id, '2026-01', check.token, {
+      fullMonthConfirmed: true,
+      coverageStart: '2026-01-01',
+      coverageEnd: '2026-01-31',
+    }),
+  );
   expect((await run(() => ledger.find(pocket.id))).transactionType).toBe('transfer');
   expect((await run(() => accounts.find(a.id))).balance).toBe(9980);
+  const incomplete = await run(() =>
+    imports.upload(a.id, Buffer.from('missing refund'), 'partial.csv', {
+      openingBalance: 10000,
+      closingBalance: balance,
+      items: [items[2]],
+    }),
+  );
+  const unsafe = await run(() => imports.monthClosure(incomplete.id, '2026-01'));
+  expect(unsafe.blocked).toHaveLength(2);
+  await expect(
+    run(() => imports.monthClosure(incomplete.id, '2026-01', unsafe.token)),
+  ).rejects.toThrow(/vínculos/);
+  expect((await run(() => imports.preview(draft.id))).closedMonth).toBe('2026-01');
 });
 
 it('keeps ambiguous Pix out of automatic classification and uses manual history for merchants', async () => {
@@ -898,6 +917,30 @@ it('keeps ambiguous Pix out of automatic classification and uses manual history 
   );
   expect(draft.items[0].transactionType).toBe('unclassified');
   expect(draft.items[1].categoryId).toBe(category.id);
+  expect(draft.items[1].categoryOrigin).toBe('history');
+  const select = { selected: true, transactionType: 'expense' as const };
+  const revised = await run(() =>
+    imports.review(
+      draft.id,
+      draft.items[1].id,
+      { ...select, selected: false },
+      String(draft.version),
+    ),
+  );
+  expect(revised.items[1]).toMatchObject({
+    categoryId: category.id,
+    categoryOrigin: 'history',
+    categoryChoiceExplicit: false,
+  });
+  const cleared = await run(() =>
+    imports.review(
+      draft.id,
+      draft.items[1].id,
+      { ...select, categoryId: null },
+      String(revised.version),
+    ),
+  );
+  expect(cleared.items[1]).toMatchObject({ categoryId: null, categoryChoiceExplicit: true });
 });
 
 it('identifies Mercado Pago parties and nets canceled sales against income', async () => {
@@ -939,11 +982,144 @@ it('identifies Mercado Pago parties and nets canceled sales against income', asy
   );
   expect(draft.items[0].counterpartyId).toBe(agent.id);
   expect(draft.items[1].categoryId).toBe(cat.id);
+  expect(draft.items[1].categoryOrigin).toBe('bank');
   expect(draft.items[3].refundItemId).toBe(draft.items[2].id);
   await run(() => imports.confirm(draft.id, draft.version, 'engine-confirm'));
+  expect(
+    (await run(() => ledger.exportRecords())).find((r) => r.accountId === a.id && r.amount === 30)
+      ?.categoryOrigin,
+  ).toBe('bank');
   const records = (await run(() => ledger.exportRecords())).filter((r) => r.accountId === a.id);
   expect(records.find((r) => r.amount === -200)).toMatchObject({
     transactionType: 'income',
     refundOfId: records.find((r) => r.amount === 200)?.id,
+  });
+});
+
+it('replaces a closed month from a new draft, preserving explicit classifications and preventing stale or partial corrections', async () => {
+  const run = <T>(fn: () => Promise<T>) => db.forUser(db.user, fn);
+  const a = await run(() =>
+    accounts.create({
+      name: 'Month truth',
+      institution: 'mercado_pago',
+      type: 'checking',
+      openingBalance: 10000,
+      openingDate: '2025-01-01',
+    }),
+  );
+  const cat = await run(() =>
+    categories.save({ name: 'Month actual', type: 'expense', color: '#5ee9b5' }),
+  );
+  const statement = (key: string, amount: number, extra: boolean) => {
+    const items = [
+      {
+        sourcePage: 1,
+        sourceRow: 1,
+        transactionDate: extra ? '2025-01-02' : '2025-01-01',
+        description: 'Pagamento loja ' + key,
+        amount,
+        balanceAfter: 10000 + amount,
+        sourceOperationId: 'bank-op-1',
+      },
+    ];
+    if (extra)
+      items.push({
+        ...items[0],
+        sourceRow: 2,
+        transactionDate: '2025-01-31',
+        amount: 1500,
+        balanceAfter: 11500 + amount,
+        description: 'Pix recebido Exemplo',
+        sourceOperationId: 'bank-op-2',
+      });
+    return run(() =>
+      imports.upload(a.id, Buffer.from(key), key + '.csv', {
+        openingBalance: 10000,
+        closingBalance: items.at(-1)!.balanceAfter,
+        items,
+      }),
+    );
+  };
+  const first = await statement('first', -500, false);
+  const reviewed = await run(() =>
+    imports.review(
+      first.id,
+      first.items[0].id,
+      { selected: true, transactionType: 'expense', categoryId: cat.id },
+      String(first.version),
+    ),
+  );
+  const check = await run(() => imports.monthClosure(first.id, '2025-01'));
+  expect(check.missing).toHaveLength(1);
+  const other = await run(() =>
+    ledger.create({
+      accountId: a.id,
+      description: 'Manual not in bank',
+      transactionDate: '2025-01-12',
+      amount: -100,
+      transactionType: 'expense',
+    }),
+  );
+  await expect(run(() => imports.monthClosure(first.id, '2025-01', check.token))).rejects.toThrow(
+    /prévia/,
+  );
+  const preview = await run(() => imports.monthClosure(reviewed.id, '2025-01'));
+  expect(preview.annul).toHaveLength(1);
+  const applyPartial = (coverageEnd?: string) =>
+    run(() =>
+      imports.monthClosure(first.id, '2025-01', preview.token, {
+        fullMonthConfirmed: true,
+        coverageStart: '2025-01-01',
+        coverageEnd,
+      }),
+    );
+  await expect(applyPartial()).rejects.toThrow(/incompleto/);
+  await expect(applyPartial('2025-01-30')).rejects.toThrow(/incompleto/);
+  await expect(run(() => imports.monthClosure(first.id, '2025-01', preview.token))).rejects.toThrow(
+    /Confirme/,
+  );
+  expect((await run(() => ledger.find(other.id))).amount).toBe(-100);
+  await run(() =>
+    imports.monthClosure(first.id, '2025-01', preview.token, {
+      fullMonthConfirmed: true,
+      coverageStart: '2025-01-01',
+      coverageEnd: '2025-01-31',
+    }),
+  );
+  expect((await run(() => imports.preview(first.id))).annulled).toHaveLength(1);
+  const before = (await run(() => ledger.exportRecords())).filter((r) => r.accountId === a.id);
+  expect(before).toHaveLength(1);
+  expect(before[0].id).not.toBe(other.id);
+  const second = await statement('replacement', -800, true);
+  const replacement = await run(() => imports.monthClosure(second.id, '2025-01'));
+  expect(replacement).toMatchObject({
+    replacesPrevious: true,
+    netMovement: 700,
+    annul: [],
+    blocked: [],
+    corrections: [{ amount: -800, previous: { amount: -500 } }],
+  });
+  await run(() =>
+    imports.monthClosure(second.id, '2025-01', replacement.token, {
+      fullMonthConfirmed: true,
+      coverageStart: '2025-01-01',
+      coverageEnd: '2025-01-31',
+    }),
+  );
+  const after = (await run(() => ledger.exportRecords())).filter((r) => r.accountId === a.id);
+  expect(after).toHaveLength(2);
+  expect(after.find((r) => r.id === before[0].id)).toMatchObject({
+    categoryId: cat.id,
+    amount: -800,
+    transactionDate: '2025-01-02',
+    description: 'Pagamento loja replacement',
+    statementLocked: true,
+  });
+  expect((await run(() => accounts.find(a.id))).balance).toBe(10700);
+  expect(await run(() => imports.monthClosure(second.id, '2025-01'))).toMatchObject({
+    kept: 2,
+    missing: [],
+    annul: [],
+    corrections: [],
   });
 });

@@ -1,3 +1,4 @@
+import { CategoryOrigin } from '../../../shared/ui/category-origin';
 import { CheckboxField } from '../../../shared/ui/controls/checkbox-field';
 import { useQuery } from '@tanstack/react-query';
 import { request } from '../../../shared/api/client';
@@ -122,6 +123,9 @@ export function ImportReviewRow({
         )}
         {item.refundOfId && (
           <span className="badge">Devolução vinculada · reduz a categoria original</span>
+        )}
+        {item.categoryId && !item.classificationRuleId && (
+          <CategoryOrigin origin={item.categoryOrigin} />
         )}
         {item.classificationRuleId && (
           <span className="badge">Categoria automática · regra salva</span>

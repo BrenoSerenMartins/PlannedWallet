@@ -14,6 +14,17 @@ import {
 } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 export class StatementClosureInputDto {
+  @ApiPropertyOptional({ type: Boolean }) @IsOptional() @IsBoolean() fullMonthConfirmed?: boolean;
+  @ApiPropertyOptional({ type: String })
+  @IsOptional()
+  @IsString()
+  @Length(10, 10)
+  coverageStart?: string;
+  @ApiPropertyOptional({ type: String })
+  @IsOptional()
+  @IsString()
+  @Length(10, 10)
+  coverageEnd?: string;
   @ApiProperty({ type: String }) @IsString() @Length(7, 7) month!: string;
   @ApiPropertyOptional({ type: String }) @IsOptional() @IsString() @Length(64, 64) token?: string;
 }

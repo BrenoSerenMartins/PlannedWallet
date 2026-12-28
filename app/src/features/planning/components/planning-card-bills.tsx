@@ -4,7 +4,7 @@ import type { MonthlyPlan } from '../../../shared/api/resources';
 import { money, shortDate } from '../../../shared/formatting/money';
 
 export function PlanningCardBills({ plan }: { plan: MonthlyPlan }) {
-  const bills = (plan.cardBills ?? []).filter((b) => b.included);
+  const bills = (plan.cardBills ?? []).filter((b) => b.included || b.paid > 0);
   if (!bills.length) return null;
   return (
     <div
@@ -22,12 +22,15 @@ export function PlanningCardBills({ plan }: { plan: MonthlyPlan }) {
           <li key={`${bill.accountId}:${bill.billMonth}`}>
             <div>
               <strong>{bill.name}</strong>
-              <small>Vence {shortDate(bill.dueDate)}</small>
+              <small>
+                Vence {shortDate(bill.dueDate)}
+                {bill.paid > 0 && bill.included ? ' · Pago ' + money(bill.paid) : ''}
+              </small>
             </div>
-            <strong>{money(bill.remaining)}</strong>
+            <strong>{bill.included ? money(bill.remaining) : 'Pago ' + money(bill.paid)}</strong>
             <Link
               className="text-button planning-bill-link"
-              to={`/cards?card=${bill.cardId}&month=${bill.billMonth}${bill.remaining > 0 ? '&action=pay' : ''}`}
+              to={`/cards?card=${bill.cardId}&month=${bill.billMonth}${bill.included && bill.remaining > 0 ? '&action=pay' : ''}`}
             >
               Ver <ArrowRight size={13} aria-hidden="true" />
             </Link>

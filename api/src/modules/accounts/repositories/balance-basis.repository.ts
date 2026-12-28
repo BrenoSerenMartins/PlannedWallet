@@ -271,7 +271,7 @@ export class BalanceBasisRepository {
   }
   async bankReferences(accountId: string): Promise<BankReference[]> {
     const rows = await this.db.query(
-      `SELECT b.id,b.opening_balance_minor,b.closing_balance_minor,b.amounts_ciphertext,i.source_row,i.transaction_date,
+      `SELECT b.id,b.closed_month,b.opening_balance_minor,b.closing_balance_minor,b.amounts_ciphertext,i.source_row,i.transaction_date,
         to_jsonb(i) AS item,i.source_operation_id,coalesce(linked.id,original.id) AS transaction_id
        FROM wallet.import_batches b JOIN wallet.import_items i ON i.batch_id=b.id
        LEFT JOIN wallet.transactions linked ON linked.id=i.linked_transaction_id AND linked.account_id=b.account_id AND linked.user_id=b.user_id AND linked.reversed_at IS NULL
@@ -336,7 +336,13 @@ export class BalanceBasisRepository {
         rows: mapped,
       });
     }
-    return references;
+    const official = new Map<string, string>();
+    for (const row of rows)
+      if (row.closed_month) official.set(isoDate(row.closed_month).slice(0, 7), row.id);
+    return references.filter((ref) => {
+      const batchId = official.get(ref.date.slice(0, 7));
+      return !batchId || batchId === ref.importId;
+    });
   }
   async referenceMembers(accountId: string, date: string, keys: string[], ids: string[]) {
     const proof = await this.db.query(

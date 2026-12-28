@@ -65,7 +65,7 @@ export function useImportReview(batch: ImportBatch, refresh: () => Promise<unkno
           rememberCounterparty: item.rememberCounterparty,
           selected: item.selected,
           transactionType: item.transactionType,
-          categoryId: item.categoryId,
+
           linkedTransactionId: item.linkedTransactionId,
           confirmNew: item.confirmNew,
           refundOfId: item.refundOfId,

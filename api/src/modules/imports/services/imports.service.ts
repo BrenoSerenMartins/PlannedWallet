@@ -1,6 +1,7 @@
 import { recognizeMovement } from '../mappers/movement-engine.js';
 import { importSourceEvidence } from './import-source-evidence.js';
 import { trustedHistory, uniqueRefundPairs } from './movement-recognition.js';
+import { sourceEvidenceKey } from '../../../core/integration/index.js';
 import { compareStatement } from './statement-closure.js';
 import { isoDate } from '../../../core/rest/index.js';
 import type { PdfCredentials } from '../../../core/financial-files/pdf-passwords.js';
@@ -281,6 +282,8 @@ export class ImportsService {
                 ? { categoryId: null, classificationRuleId: null }
                 : {}),
             };
+      let categoryOrigin: import('../../../core/integration/index.js').CategoryOrigin | null =
+        item.categoryChoiceExplicit ? 'manual' : suggestion.classificationRuleId ? 'rule' : null;
       const learned = history?.(item.description);
       if (
         learned?.categoryId &&
@@ -297,6 +300,7 @@ export class ImportsService {
         )
       ) {
         recognized.categoryId = learned.categoryId;
+        categoryOrigin = 'history';
       }
       if (
         !item.categoryChoiceExplicit &&
@@ -317,6 +321,7 @@ export class ImportsService {
           );
           if (matches.length === 1) {
             recognized.categoryId = matches[0].id;
+            categoryOrigin = 'bank';
             break;
           }
           if (matches.length > 1) break;
@@ -359,6 +364,12 @@ export class ImportsService {
         classificationRuleId: null,
         ...item,
         ...recognized,
+        categoryOrigin:
+          possibleTransfer || item.cardId || item.refundOfId || item.refundItemId
+            ? null
+            : fallback
+              ? ('default' as const)
+              : categoryOrigin,
         ...(possibleTransfer
           ? {
               transactionType: 'unclassified' as const,
@@ -382,13 +393,27 @@ export class ImportsService {
     });
   }
 
-  async monthClosure(id: string, month: string, token?: string) {
+  async monthClosure(
+    id: string,
+    month: string,
+    token?: string,
+    coverage?: { fullMonthConfirmed?: boolean; coverageStart?: string; coverageEnd?: string },
+  ) {
     const first = await this.get(id);
     const account = await this.accounts.find(first.account_id, !!token);
     const batch = await this.get(id, !!token);
     this.assertConsumerStatement(batch.report_type);
-    if (batch.status !== 'confirmed' || account.archived || !/^\d{4}-(0[1-9]|1[0-2])$/.test(month))
-      throw new ConflictException('Escolha um extrato confirmado de uma conta ativa.');
+    const draft = batch.status === 'draft';
+    if (draft) this.assertDraft(batch);
+    if (
+      (!draft && batch.status !== 'confirmed') ||
+      account.archived ||
+      account.parentAccountId ||
+      (batch.report_type !== 'account_statement' &&
+        (draft || batch.report_type !== 'benefit_statement')) ||
+      !/^\d{4}-(0[1-9]|1[0-2])$/.test(month)
+    )
+      throw new ConflictException('Escolha um extrato bancário de uma conta ativa.');
     const currentMonth = new Intl.DateTimeFormat('sv-SE', {
       timeZone: 'America/Sao_Paulo',
       year: 'numeric',
@@ -396,18 +421,62 @@ export class ImportsService {
     }).format(new Date());
     if (month >= currentMonth)
       throw new ConflictException('Aguarde o fim do mês para fechar o extrato.');
-    const items = await this.repository.items(id);
-    if (!items.length || items.some((i) => !i.transactionDate.startsWith(month + '-') || !i.amount))
+    const raw = await this.repository.items(id);
+    if (!raw.length || raw.some((i) => !i.transactionDate.startsWith(month + '-') || !i.amount))
       throw new ConflictException(
         'Use um extrato com movimentos de um único mês e sem linhas zeradas.',
       );
+    if (draft && (batch.opening_balance_minor == null || batch.closing_balance_minor == null))
+      throw new ConflictException(
+        'O fechamento exige saldo inicial e final no arquivo. Use a importação comum.',
+      );
+    const initial = BigInt(batch.opening_balance_minor ?? 0);
+    let balance = initial;
+    const keys = new Set<string>();
+    for (const item of raw) {
+      balance += BigInt(item.amount);
+      if (
+        batch.opening_balance_minor != null &&
+        item.balanceAfter !== null &&
+        BigInt(item.balanceAfter) !== balance
+      )
+        throw new ConflictException(
+          'Saldo divergente na linha ' + item.sourceRow + '. Confira o extrato.',
+        );
+      const source = importSourceEvidence(
+        item,
+        batch.report_type,
+        account.institution as ParsedStatement['institution'],
+      );
+      if (source) {
+        const key = sourceEvidenceKey(source);
+        if (keys.has(key))
+          throw new ConflictException(
+            'O arquivo contém operações bancárias repetidas. Confira o extrato.',
+          );
+        keys.add(key);
+      }
+    }
     if (
       batch.opening_balance_minor != null &&
       batch.closing_balance_minor != null &&
-      items.reduce((v, i) => v + BigInt(i.amount), BigInt(batch.opening_balance_minor)) !==
-        BigInt(batch.closing_balance_minor)
+      balance !== BigInt(batch.closing_balance_minor)
     )
       throw new ConflictException('As movimentações não conferem com o saldo final do arquivo.');
+    const reviewed = await this.reviewItems(id, account.id, true, batch.report_type);
+    const intent = new Map(reviewed.map((i) => [i.id, i]));
+    const items = raw.map((i) => {
+      const planned = intent.get(i.id)!;
+      return {
+        ...i,
+        transactionType: planned.refundOfId
+          ? i.amount > 0
+            ? ('income' as const)
+            : ('expense' as const)
+          : planned.transactionType,
+        linkedTransactionId: i.linkedTransactionId ?? planned.linkedTransactionId,
+      };
+    });
     const previous = await this.repository.closedBatch(account.id, month);
     const rows = await this.repository.monthMovements(account.id, month, !!token);
     const { matches, missing, extra } = compareStatement(items, rows, account.institution, id);
@@ -415,33 +484,53 @@ export class ImportsService {
     const byItem = new Map(matches.map((m) => [m.item.id, m]));
     const refunds = uniqueRefundPairs(
       items,
-      (i) => i.transactionType === (i.amount > 0 ? 'income' : 'expense'),
+      (i) =>
+        i.transactionType === (i.amount > 0 ? 'income' : 'expense') && !i.cardId && !i.pocketId,
       account.institution,
-    ).flatMap(({ purchaseId, refund }) => {
+    ).filter(({ purchaseId, refund }) => {
       const purchase = byItem.get(purchaseId),
         credit = byItem.get(refund.id);
-      if (
-        !purchase ||
-        !credit ||
-        purchase.row.type !== (refund.amount > 0 ? 'expense' : 'income') ||
-        purchase.neutral ||
-        purchase.row.protected ||
-        credit.row.protected ||
-        credit.row.explicit ||
-        credit.row.type !== (refund.amount > 0 ? 'income' : 'expense')
-      )
-        return [];
-      return [{ purchase: purchase.row.id, credit: credit.row.id }];
+      return (
+        !purchase?.neutral &&
+        !purchase?.row.protected &&
+        !credit?.row.protected &&
+        !credit?.row.explicit &&
+        !refund.categoryChoiceExplicit &&
+        !refund.confirmNew &&
+        (!purchase || purchase.row.type === (refund.amount > 0 ? 'expense' : 'income')) &&
+        (!credit || credit.row.type === (refund.amount > 0 ? 'income' : 'expense'))
+      );
     });
-    const describe = (r: (typeof rows)[number]) => ({
+    const paired = new Set(refunds.map((p) => p.refund.id));
+    const describe = (r: { date: string; description: string; amount: number }) => ({
       date: r.date,
       description: r.description,
       amount: r.amount,
     });
-    const unresolved = missing.filter(
-      (i) => i.transactionType === 'unclassified' || i.cardId || i.pocketId || i.refundOfId,
-    );
-    const itemDetails = (i: (typeof items)[number]) => ({
+    const unresolved = missing.filter((i) => {
+      const r = intent.get(i.id)!;
+      return (
+        i.transactionType === 'unclassified' ||
+        i.cardId ||
+        i.pocketId ||
+        r.pocketId ||
+        i.refundOfId ||
+        r.rememberCategory ||
+        r.rememberCounterparty ||
+        r.counterpartyName ||
+        (!paired.has(i.id) &&
+          (r.refundOfId ||
+            r.refundItemId ||
+            r.action === 'review' ||
+            r.action === 'ignore' ||
+            r.action === 'recorded' ||
+            r.action === 'reconcile' ||
+            recognizeMovement(account.institution, i).kind === 'cardPayment'))
+      );
+    });
+    const protectedChanges = matches.filter((m) => m.corrected && m.row.protected);
+    const changes = matches.filter((m) => m.corrected && !m.row.protected);
+    const itemDetails = (i: { transactionDate: string; description: string; amount: number }) => ({
       date: i.transactionDate,
       description: i.description,
       amount: i.amount,
@@ -457,14 +546,32 @@ export class ImportsService {
             rows.map((r) => [r.id, r.version, r.protected]),
             matches.map((m) => [m.item.id, m.row.id]),
             neutral,
+            refunds,
+            changes.map((m) => m.row.id),
+            reviewed.map((i) => [
+              i.id,
+              i.transactionType,
+              i.counterpartyId,
+              i.categoryId,
+              i.pocketId,
+              i.action,
+              i.refundOfId,
+            ]),
           ]),
         )
         .digest('hex'),
-      kept: matches.length,
+      corrections: changes.map((m) => ({ ...itemDetails(m.item), previous: describe(m.row) })),
+      replacesPrevious: !!previous && previous !== id,
+      netMovement: Number(balance - initial),
+      kept: matches.length - changes.length - protectedChanges.length,
       neutral: neutral.length,
       refunds: refunds.length,
       annul: extra.filter((r) => !r.protected).map(describe),
-      blocked: [...extra.filter((r) => r.protected).map(describe), ...unresolved.map(itemDetails)],
+      blocked: [
+        ...protectedChanges.map((m) => itemDetails(m.item)),
+        ...extra.filter((r) => r.protected).map(describe),
+        ...unresolved.map(itemDetails),
+      ],
       missing: missing.filter((i) => !unresolved.includes(i)).map(itemDetails),
     };
     if (!token) return result;
@@ -472,10 +579,31 @@ export class ImportsService {
       throw new ConflictException('O extrato mudou. Confira a prévia novamente.');
     if (result.blocked.length)
       throw new ConflictException('Resolva os vínculos e movimentos ausentes antes de fechar.');
+    if (coverage?.fullMonthConfirmed !== true)
+      throw new ConflictException('Confirme que o extrato cobre o mês inteiro.');
+    if (result.annul.length || coverage.coverageStart || coverage.coverageEnd) {
+      const [year, number] = month.split('-').map(Number);
+      const end = new Date(Date.UTC(year, number, 0)).toISOString().slice(0, 10);
+      if (coverage.coverageStart !== month + '-01' || coverage.coverageEnd !== end)
+        throw new ConflictException(
+          'Período incompleto. Importe normalmente sem fechar o mês ou envie o extrato mensal completo.',
+        );
+    }
     await this.repository.runTransactionAction('statement_import_confirmed', async () => {
       if (previous) await this.repository.releaseMonth(previous);
-      const locks = matches.map((m) => m.row.id);
+      if (draft) await this.repository.applyAutomaticTypes(id, reviewed);
+      const ids = new Map(matches.map((m) => [m.item.id, m.row.id]));
+      for (const change of changes)
+        await this.repository.correctStatementMovement(change.row.id, change.item);
+      for (const { item, row } of matches) {
+        const source = intent.get(item.id)!.sourceEvidence;
+        if (source && (draft || row.amount !== item.amount || row.date !== item.transactionDate))
+          await this.ledger.recordEvidence(row.id, account.id, source);
+        if (draft || item.linkedTransactionId !== row.id)
+          await this.reconciliation.link(id, item.id, row.id, source);
+      }
       for (const item of missing) {
+        const proposed = intent.get(item.id)!;
         const created = await this.ledger.create(
           {
             accountId: account.id,
@@ -483,8 +611,10 @@ export class ImportsService {
             amount: item.amount,
             description: item.description,
             transactionType: item.transactionType,
-            categoryId: item.categoryId,
-            counterpartyId: item.counterpartyId,
+            categoryId: proposed.categoryId,
+            categoryOrigin: proposed.categoryOrigin,
+            classificationRuleId: proposed.classificationRuleId,
+            counterpartyId: proposed.counterpartyId,
             sourceKind: batch.report_type,
             sourceOperationId: item.sourceOperationId,
             importBatchId: id,
@@ -493,7 +623,7 @@ export class ImportsService {
           },
           true,
         );
-        locks.push(created.id);
+        ids.set(item.id, created.id);
         const evidence = importSourceEvidence(
           item,
           batch.report_type,
@@ -502,15 +632,35 @@ export class ImportsService {
         if (evidence) await this.ledger.recordEvidence(created.id, account.id, evidence);
         await this.reconciliation.link(id, item.id, created.id, evidence);
       }
-      for (const pair of refunds) await this.ledger.attachRefund(pair.credit, pair.purchase);
+      for (const pair of refunds)
+        await this.ledger.attachRefund(ids.get(pair.refund.id)!, ids.get(pair.purchaseId)!);
+      if (draft) await this.repository.mark(id, 'confirmed');
       await this.repository.closeMonth(
         id,
         month,
-        locks,
+        [...ids.values()],
         neutral,
         extra.map((r) => r.id),
       );
+      const final = await this.repository.monthMovements(account.id, month, false);
+      const finalById = new Map(final.map((r) => [r.id, r]));
+      if (
+        final.length !== items.length ||
+        items.some((i) => {
+          const row = finalById.get(ids.get(i.id)!);
+          return (
+            !row ||
+            row.date !== i.transactionDate ||
+            row.amount !== i.amount ||
+            row.description !== i.description
+          );
+        })
+      )
+        throw new ConflictException(
+          'O mês não confere com o extrato. Nenhuma alteração foi aplicada.',
+        );
     });
+    await this.balanceBasis.considerStatement(account.id, id);
     await this.balanceBasis.refresh(account.id);
     return result;
   }
@@ -713,7 +863,15 @@ export class ImportsService {
       throw new UnprocessableEntityException('Escolha o cartão da fatura.');
     await this.repository.updateItem(id, itemId, {
       ...input,
-      categoryChoiceExplicit: input.categoryId !== undefined,
+      categoryId:
+        input.categoryId !== undefined
+          ? input.categoryId
+          : item.categoryChoiceExplicit && item.transactionType === input.transactionType
+            ? item.categoryId
+            : null,
+      categoryChoiceExplicit:
+        input.categoryId !== undefined ||
+        (!!item.categoryChoiceExplicit && item.transactionType === input.transactionType),
       pocketReferenceDecision:
         pocketReferenceKey && typeof pocketReferenceCovered === 'boolean'
           ? { key: pocketReferenceKey, covered: pocketReferenceCovered }
@@ -767,9 +925,16 @@ export class ImportsService {
     for (const item of targets)
       await this.repository.updateItem(id, item!.id, {
         ...item!,
+        categoryId: item!.categoryChoiceExplicit ? item!.categoryId : null,
         selected: input.action === 'selection' ? input.selected! : item!.selected,
         ...(category
-          ? { categoryId: category.id, cardId: null, cardBillMonth: null, rememberCategory: false }
+          ? {
+              categoryChoiceExplicit: true,
+              categoryId: category.id,
+              cardId: null,
+              cardBillMonth: null,
+              rememberCategory: false,
+            }
           : {}),
       });
     return this.preview(id);
@@ -858,6 +1023,7 @@ export class ImportsService {
             rememberCounterparty: item.rememberCounterparty,
             counterpartyId: item.counterpartyId ?? undefined,
             classificationRuleId: item.classificationRuleId,
+            categoryOrigin: item.categoryOrigin,
             categoryChoiceExplicit: item.categoryChoiceExplicit,
             categoryId: item.cardId ? null : item.categoryId,
             refundOfId: item.refundOfId,

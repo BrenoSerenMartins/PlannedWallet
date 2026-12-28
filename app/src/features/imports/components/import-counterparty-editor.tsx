@@ -39,6 +39,7 @@ export function ImportCounterpartyEditor({
   }
   return (
     <CounterpartyFields
+      storeId={item.metadata?.storeId}
       categories={categories}
       transactionType={item.transactionType}
       accountId={accountId}

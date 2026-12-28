@@ -1122,6 +1122,7 @@ it('plans invoices by default, accepts payments from different accounts and pres
     }),
   );
   expect(disabled.cardBills!.find((b) => b.cardId === card.id)?.included).toBe(false);
+  expect(disabled.totals.actualExpense).toBe(paid.totals.actualExpense);
   const enabled = await run(() =>
     planService.save('2026-11', {
       version: disabled.version,

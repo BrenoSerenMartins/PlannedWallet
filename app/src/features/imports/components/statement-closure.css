@@ -24,3 +24,46 @@
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
+
+.statement-totals {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  font-size: 14px;
+}
+.statement-totals div {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.statement-totals dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+.statement-totals div:last-child {
+  border-top: var(--border-subtle);
+  padding-top: 8px;
+}
+.statement-period {
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+}
+.statement-period > div {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(145px, 100%), 1fr));
+  gap: 12px;
+}
+.statement-period label {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  font-size: 13px;
+}
+.statement-period input {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+}

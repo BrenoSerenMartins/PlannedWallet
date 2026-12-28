@@ -321,6 +321,7 @@ export function TransactionForm({
       )}
       {!selectedCard && kind !== 'transfer' && !entry?.balanceAdjustment && !entry?.refundOfId && (
         <CounterpartyFields
+          excludeId={entry?.id}
           categories={categories}
           transactionType={kind}
           accountId={account}

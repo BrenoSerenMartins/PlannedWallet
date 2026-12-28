@@ -140,41 +140,43 @@ export function PlanForm({
                 text="As faturas do mês entram por padrão. Desmarcar retira a fatura deste planejamento e a dívida continua no cartão. Remova previsões duplicadas em outras categorias."
               />
             </div>
-            {plan.cardBills.map((bill) => {
-              const preference = billPreference(bill);
-              const included = preference?.included ?? bill.included;
-              return (
-                <div className="plan-card-choice" key={`${bill.accountId}:${bill.billMonth}`}>
-                  <CheckboxField
-                    checked={included}
-                    onChange={(checked) => updateBill(bill, { included: checked })}
-                  >
-                    <span>
-                      {bill.name} · {bill.billMonth}
-                      {bill.billMonth < plan.month ? ' · fatura anterior' : ''}
-                    </span>
-                  </CheckboxField>
-                  {included && (
-                    <label>
-                      Previsão · {bill.name} · {bill.billMonth}
-                      <input
-                        inputMode="decimal"
-                        maxLength={20}
-                        placeholder={`Automático: ${inputAmount(bill.amount)}`}
-                        value={billAmounts[`${bill.accountId}:${bill.billMonth}`] ?? ''}
-                        onChange={(e) => {
-                          setBillAmounts((previous) => ({
-                            ...previous,
-                            [`${bill.accountId}:${bill.billMonth}`]: e.target.value,
-                          }));
-                          updateBill(bill, {});
-                        }}
-                      />
-                    </label>
-                  )}
-                </div>
-              );
-            })}
+            {plan.cardBills
+              .filter((b) => b.billMonth <= plan.month)
+              .map((bill) => {
+                const preference = billPreference(bill);
+                const included = preference?.included ?? bill.included;
+                return (
+                  <div className="plan-card-choice" key={`${bill.accountId}:${bill.billMonth}`}>
+                    <CheckboxField
+                      checked={included}
+                      onChange={(checked) => updateBill(bill, { included: checked })}
+                    >
+                      <span>
+                        {bill.name} · {bill.billMonth}
+                        {bill.billMonth < plan.month ? ' · fatura anterior' : ''}
+                      </span>
+                    </CheckboxField>
+                    {included && (
+                      <label>
+                        Previsão · {bill.name} · {bill.billMonth}
+                        <input
+                          inputMode="decimal"
+                          maxLength={20}
+                          placeholder={`Automático: ${inputAmount(bill.amount)}`}
+                          value={billAmounts[`${bill.accountId}:${bill.billMonth}`] ?? ''}
+                          onChange={(e) => {
+                            setBillAmounts((previous) => ({
+                              ...previous,
+                              [`${bill.accountId}:${bill.billMonth}`]: e.target.value,
+                            }));
+                            updateBill(bill, {});
+                          }}
+                        />
+                      </label>
+                    )}
+                  </div>
+                );
+              })}
           </fieldset>
         )}
         {archivedPlans.length > 0 && (

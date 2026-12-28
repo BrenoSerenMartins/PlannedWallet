@@ -1,5 +1,11 @@
-import { readTransactionAmount } from '../../../core/database/transaction-amount.js';
-import { readTransactionDescription } from '../../../core/database/transaction-description.js';
+import {
+  readTransactionAmount,
+  transactionAmountEntity,
+} from '../../../core/database/transaction-amount.js';
+import {
+  readTransactionDescription,
+  transactionDescriptionEntity,
+} from '../../../core/database/transaction-description.js';
 import { readImportItem, storeImportItem } from '../../../core/database/import-item-payload.js';
 import { readImportBalances } from '../../../core/database/import-balances.js';
 import { Inject, Injectable } from '@nestjs/common';
@@ -74,6 +80,7 @@ export class ImportsRepository {
           r.description_ciphertext,
         ),
         explicit: !!r.category_choice_explicit,
+        refundOfId: r.refund_of_id,
         protected: !!r.protected,
         type: r.transaction_type,
         batchId: r.import_batch_id,
@@ -98,6 +105,32 @@ export class ImportsRepository {
       [this.db.userId, id],
     );
   }
+  async correctStatementMovement(id: string, item: SavedImportItem) {
+    const amount = await this.db.prepareProtectedPayload(
+      transactionAmountEntity,
+      id,
+      String(item.amount),
+    );
+    const description = await this.db.prepareProtectedPayload(
+      transactionDescriptionEntity,
+      id,
+      item.description,
+    );
+    await this.db.query(
+      `UPDATE wallet.transactions SET transaction_date=$3,amount_minor=$4,amount_ciphertext=$5,
+    description=$6,description_ciphertext=$7,version=version+1,updated_at=now()
+    WHERE user_id=$1 AND id=$2 AND reversed_at IS NULL`,
+      [
+        this.db.userId,
+        id,
+        item.transactionDate,
+        amount.plain,
+        amount.ciphertext,
+        description.plain,
+        description.ciphertext,
+      ],
+    );
+  }
   async closeMonth(id: string, month: string, locks: string[], neutral: string[], annul: string[]) {
     await this.db.query(
       `UPDATE wallet.transactions SET reversed_at=now(),annulled_by_statement_id=$2,version=version+1
@@ -105,7 +138,7 @@ export class ImportsRepository {
       [this.db.userId, id, annul],
     );
     await this.db.query(
-      `UPDATE wallet.transactions SET transaction_type='transfer',category_id=NULL,classification_rule_id=NULL,version=version+1
+      `UPDATE wallet.transactions SET transaction_type='transfer',category_id=NULL,classification_rule_id=NULL,category_origin=NULL,version=version+1
       WHERE user_id=$1 AND id=ANY($2::uuid[])`,
       [this.db.userId, neutral],
     );

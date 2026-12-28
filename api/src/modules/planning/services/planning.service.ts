@@ -49,6 +49,7 @@ export class PlanningService implements PlanningBackup {
     const cardBills = allBills
       .filter(
         (b) =>
+          b.paid > 0 ||
           b.billMonth === month ||
           (b.billMonth < month &&
             (b.remaining > 0 ||
@@ -67,15 +68,19 @@ export class PlanningService implements PlanningBackup {
         };
       });
     const selected = cardBills.filter((b) => b.included);
-    if (selected.length) {
+    const paid = allBills.reduce((sum, b) => sum + b.paid, 0);
+    if (selected.length || paid) {
       const planned = selected.reduce((sum, b) => sum + b.planned, 0);
-      const paid = selected.reduce((sum, b) => sum + b.paid, 0);
+
       const t = summary.totals;
-      t.plannedExpense = (t.plannedExpense ?? 0) + planned;
+      if (selected.length) t.plannedExpense = (t.plannedExpense ?? 0) + planned;
       t.actualExpense += paid;
       t.actualResult = t.actualIncome - t.actualExpense;
-      t.expenseDifference = t.plannedExpense - t.actualExpense;
-      t.plannedResult = t.plannedIncome === null ? null : t.plannedIncome - t.plannedExpense;
+      t.expenseDifference = t.plannedExpense === null ? null : t.plannedExpense - t.actualExpense;
+      t.plannedResult =
+        t.plannedIncome === null || t.plannedExpense === null
+          ? null
+          : t.plannedIncome - t.plannedExpense;
       t.resultDifference = t.plannedResult === null ? null : t.actualResult - t.plannedResult;
       t.afterContribution =
         t.plannedResult === null || summary.contribution === null
@@ -119,17 +124,7 @@ export class PlanningService implements PlanningBackup {
           await this.ledger.planningActuals(period.from, period.to, scope, true),
         );
         const bills = (await this.cards?.planningBills(previous)) ?? [];
-        const preferences = (await this.repository.find(previous))?.cardPlans ?? [];
-        totals.actualExpense += bills
-          .filter(
-            (bill) =>
-              bill.billMonth <= previous &&
-              (preferences.find(
-                (item) => item.accountId === bill.accountId && item.billMonth === bill.billMonth,
-              )?.included ??
-                bill.billMonth === previous),
-          )
-          .reduce((paid, bill) => paid + bill.paid, 0);
+        totals.actualExpense += bills.reduce((paid, bill) => paid + bill.paid, 0);
         totals.actualResult = totals.actualIncome - totals.actualExpense;
         if (totals.actualIncome !== 0 || totals.actualExpense !== 0) {
           amount = totals.actualResult;
@@ -145,8 +140,27 @@ export class PlanningService implements PlanningBackup {
       const available = amount === null ? null : exactAmount(amount + activity + adjustment);
       opening = { amount, source, available };
     }
+    const remainingBudget = summary.lines.reduce((balance, line) => {
+      if (line.planned === null || line.disabled) return balance;
+      const remaining = Math.max(0, line.planned - line.actual);
+      return balance + (line.type === 'income' ? remaining : -remaining);
+    }, 0);
+    const remainingBills = selected.reduce((sum, b) => sum + b.remaining, 0);
+    const closed =
+      month <
+      new Intl.DateTimeFormat('sv-SE', {
+        timeZone: 'America/Sao_Paulo',
+        year: 'numeric',
+        month: '2-digit',
+      }).format(new Date());
+    const projectedResult = closed
+      ? summary.totals.actualResult
+      : summary.totals.plannedResult === null
+        ? null
+        : exactAmount(summary.totals.actualResult + remainingBudget - remainingBills);
     return {
       ...summary,
+      projectedResult,
       cardPlans: preferences,
       cardBills,
       budget,

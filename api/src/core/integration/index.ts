@@ -55,7 +55,9 @@ export interface BalanceAdjustment {
   targetBalance: number;
   reason: string;
 }
+export type CategoryOrigin = 'manual' | 'rule' | 'history' | 'bank' | 'default';
 export interface TransactionInput {
+  categoryOrigin?: CategoryOrigin | null;
   categoryChoiceExplicit?: boolean;
   /** Internal managed-module authorization, never exposed in public write DTOs. */
   managedKind?: import('./managed-finance.js').ManagedKind | null;
@@ -92,7 +94,19 @@ export interface CategoryReads {
   list(includeArchived?: boolean): Promise<CategoryResource[]>;
   validate(id: string, type: string): Promise<void>;
 }
+export type RulePreview = {
+  accountId: string;
+  categoryId: string;
+  counterpartyId: string;
+  transactionType: 'income' | 'expense';
+  id: string;
+  sourceKind: string;
+  value: string;
+  identifierKind: 'store_id' | 'description';
+  excludeId?: string;
+};
 export interface LedgerWrites {
+  previewClassificationRule(rule: RulePreview): Promise<{ updated: number }>;
   applyCounterpartyRelation(
     accountId: string,
     counterpartyId: string,

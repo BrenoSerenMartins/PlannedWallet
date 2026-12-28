@@ -80,7 +80,7 @@ export function ImportReview({
         }}
       />
       <ImportSourceSummary batch={batch} />
-      {status === 'confirmed' && (
+      {(status === 'confirmed' || status === 'draft') && (
         <StatementClosure key={batch.id} batch={batch} refresh={refresh} />
       )}
       {batch.reportType === 'benefit_statement' && (

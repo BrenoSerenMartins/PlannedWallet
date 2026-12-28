@@ -692,6 +692,22 @@ export interface paths {
     patch: operations['CounterpartiesController_update'];
     trace?: never;
   };
+  '/v1/counterparties/rule-preview': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['CounterpartiesController_preview'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/v1/counterparties/{id}/relations': {
     parameters: {
       query?: never;
@@ -719,6 +735,22 @@ export interface paths {
     put?: never;
     post?: never;
     delete: operations['CounterpartiesController_removeIdentifier'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/counterparties/rules/{id}/preview/{category}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['CounterpartiesController_previewExisting'];
+    put?: never;
+    post?: never;
+    delete?: never;
     options?: never;
     head?: never;
     patch?: never;
@@ -2441,6 +2473,22 @@ export interface components {
       name: string;
       enabled: boolean;
     };
+    PreviewRuleDto: {
+      /** @enum {string} */
+      identifierKind?: 'description' | 'store_id';
+      accountId: string;
+      /** @enum {string} */
+      sourceKind: 'manual' | 'account_statement' | 'settlement' | 'benefit_statement';
+      value: string;
+      /** @enum {string} */
+      transactionType: 'income' | 'expense';
+      categoryId: string;
+      counterpartyId?: string;
+      excludeId?: string;
+    };
+    RuleImpactDto: {
+      updated: number;
+    };
     CounterpartyRelationDto: {
       /** @enum {string} */
       identifierKind?: 'description' | 'store_id';
@@ -2608,6 +2656,8 @@ export interface components {
       /** @enum {string|null} */
       managedKind?: 'card' | 'investment' | null;
       counterpartyId?: string | null;
+      /** @enum {string|null} */
+      categoryOrigin?: 'manual' | 'rule' | 'history' | 'bank' | 'default' | null;
       classificationRuleId?: string | null;
       sourceKind?: string;
       refundOfId?: string | null;
@@ -2826,6 +2876,7 @@ export interface components {
       unclassifiedOutflow: number;
     };
     MonthlyPlanResourceDto: {
+      projectedResult?: number | null;
       opening?: components['schemas']['PlanningOpeningDto'];
       cardPlans?: components['schemas']['PlannedCardBillDto'][];
       cardBills?: components['schemas']['PlanningCardBillDto'][];
@@ -3003,6 +3054,8 @@ export interface components {
       rememberCounterparty?: boolean;
       counterpartySuggestions?: components['schemas']['CounterpartyCandidateDto'][];
       counterpartyId?: string | null;
+      /** @enum {string|null} */
+      categoryOrigin?: 'manual' | 'rule' | 'history' | 'bank' | 'default' | null;
       classificationRuleId?: string | null;
       refundOfId?: string | null;
       refundCandidates: components['schemas']['ReconciliationCandidateResourceDto'][];
@@ -3100,10 +3153,22 @@ export interface components {
       categoryId?: string;
     };
     StatementClosureInputDto: {
+      fullMonthConfirmed?: boolean;
+      coverageStart?: string;
+      coverageEnd?: string;
       month: string;
       token?: string;
     };
+    StatementCorrectionDto: {
+      date: string;
+      description: string;
+      amount: number;
+      previous: components['schemas']['StatementDifferenceDto'];
+    };
     StatementClosureDto: {
+      corrections: components['schemas']['StatementCorrectionDto'][];
+      netMovement: number;
+      replacesPrevious: boolean;
       refunds: number;
       token: string;
       kept: number;
@@ -4227,6 +4292,29 @@ export interface operations {
       };
     };
   };
+  CounterpartiesController_preview: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['PreviewRuleDto'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['RuleImpactDto'];
+        };
+      };
+    };
+  };
   CounterpartiesController_relate: {
     parameters: {
       query?: never;
@@ -4262,6 +4350,25 @@ export interface operations {
           [name: string]: unknown;
         };
         content?: never;
+      };
+    };
+  };
+  CounterpartiesController_previewExisting: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['RuleImpactDto'];
+        };
       };
     };
   };

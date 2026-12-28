@@ -872,6 +872,19 @@ it('replaces imported defaults but protects explicit choices of the same categor
   const agent = await run(() => counterparties.create('Loja Central'));
   const { CounterpartyRulesWorkflow } = await import('../services/counterparty-rules-workflow.js');
   const workflow = new CounterpartyRulesWorkflow(counterparties, accounts, ledger);
+  const proposal = {
+    counterpartyId: agent.id,
+    accountId: a.id,
+    sourceKind: base.sourceKind,
+    transactionType: 'expense' as const,
+    value: base.description,
+    categoryId: market.id,
+  };
+  expect(await run(() => workflow.preview(proposal))).toEqual({ updated: 1 });
+  expect(await run(() => workflow.preview({ ...proposal, excludeId: automatic.id }))).toEqual({
+    updated: 0,
+  });
+  expect((await run(() => ledger.find(automatic.id))).categoryId).toBe(fallback.id);
   const result = await run(() =>
     workflow.relate(agent.id, {
       accountId: a.id,
@@ -881,6 +894,8 @@ it('replaces imported defaults but protects explicit choices of the same categor
       categoryId: market.id,
     }),
   );
+  expect(await run(() => workflow.previewExisting(result.id, market.id))).toEqual({ updated: 0 });
+  expect(await run(() => workflow.previewExisting(result.id, fallback.id))).toEqual({ updated: 1 });
   expect(result.updated).toBe(1);
   expect((await run(() => ledger.find(automatic.id))).categoryId).toBe(market.id);
   expect((await run(() => ledger.find(manual.id))).categoryId).toBe(fallback.id);

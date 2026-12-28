@@ -386,6 +386,7 @@ for (const width of [360, 1440])
       route.fulfill({
         json: {
           ...monthlyPlan(month),
+          projectedResult: 245000,
           opening: { amount: 10000, available: 235000, source: 'estimated' },
         },
       }),
@@ -2037,6 +2038,9 @@ for (const width of [390, 1440])
     let related = false;
     await page.route('**/v1/counterparties', (r) => r.fulfill({ json: [automationAgent] }));
     await page.route('**/v1/categories', (r) => r.fulfill({ json: [automationCategory] }));
+    await page.route('**/v1/counterparties/rule-preview', (r) =>
+      r.fulfill({ json: { updated: 7 } }),
+    );
     await page.route(`**/v1/counterparties/${automationAgent.id}/relations`, async (r) => {
       expect(r.request().postDataJSON()).toMatchObject({
         identifierKind: 'description',
@@ -2069,6 +2073,7 @@ for (const width of [390, 1440])
       page.getByRole('combobox', { name: 'Categoria automática', exact: true }),
       automationCategory.id,
     );
+    await expect(page.getByText('7 lançamentos anteriores serão atualizados.')).toBeVisible();
     await page.getByRole('button', { name: 'Aplicar regra ao histórico', exact: true }).click();
     await expect(
       page.getByRole('status').filter({ hasText: '7 lançamentos atualizados' }),
@@ -2130,8 +2135,8 @@ test('import review saves learning intent for confirmation and shows the automat
     expect(body).toMatchObject({
       counterpartyId: automationAgent.id,
       rememberCategory: true,
-      categoryId: automationCategory.id,
     });
+    expect(body).not.toHaveProperty('categoryId');
     learned = true;
     Object.assign(batch.items[0], body);
     batch.version++;
@@ -6441,7 +6446,14 @@ for (const width of [360, 1440])
       if (route.request().method() === 'POST') {
         const body = route.request().postDataJSON();
         expect(body.month).toBe('2025-01');
-        if (body.token) closed = true;
+        if (body.token) {
+          expect(body).toMatchObject({
+            fullMonthConfirmed: true,
+            coverageStart: '2025-01-01',
+            coverageEnd: '2025-01-31',
+          });
+          closed = true;
+        }
         return route.fulfill({
           json: {
             token: 'x'.repeat(64),
@@ -6459,7 +6471,7 @@ for (const width of [360, 1440])
           id,
           accountId: account.id,
           fileName: 'monthly.csv',
-          status: 'confirmed',
+          status: closed || width >= 1024 ? 'confirmed' : 'draft',
           version: 1,
           closedMonth: closed ? '2025-01' : null,
           annulled: closed ? annul : [],
@@ -6482,9 +6494,15 @@ for (const width of [360, 1440])
       });
     });
     await page.goto('/imports/' + id);
-    await page.getByRole('button', { name: /Fechar mês/ }).click();
+    await page.getByRole('button', { name: /Fechar mês|Conferir extrato mensal/ }).click();
     const submit = page.getByRole('button', { name: /Anular indicados/ });
     await expect(submit).toBeDisabled();
+    await page.getByLabel('Início do extrato').fill('2025-01-01');
+    await page.getByLabel('Fim do extrato').fill('2025-01-30');
+    await page.getByText(/Conferi que o arquivo/).click();
+    await expect(submit).toBeDisabled();
+    await expect(page.getByText(/Esse período não cobre/)).toBeVisible();
+    await page.getByLabel('Fim do extrato').fill('2025-01-31');
     await page.getByText(/Conferi que o arquivo/).click();
     await expectNoHorizontalOverflow(page);
     await submit.click();

@@ -1,3 +1,4 @@
+import type { RulePreview } from '../../../core/integration/index.js';
 import {
   readTransactionAmount,
   sumTransactionAmounts,
@@ -433,7 +434,7 @@ export class LedgerRepository {
       }),
     );
   }
-  private async protectedCounterpartyMatches(accountId: string) {
+  private async protectedCounterpartyMatches(accountId: string, preview?: RulePreview) {
     const sources = await this.db.query<StoredSourceEvidence & { transaction_id: string }>(
       `SELECT s.account_id,s.source_key,s.source_data,s.source_ciphertext,s.transaction_id
       FROM wallet.transaction_sources s JOIN wallet.transactions t ON t.id=s.transaction_id
@@ -464,6 +465,13 @@ export class LedgerRepository {
       WHERE i.user_id=$1 AND i.account_id=$2 AND i.enabled AND c.enabled`,
       [this.db.userId, accountId],
     );
+    if (preview?.value)
+      identifiers.push({
+        source_kind: preview.sourceKind,
+        identifier_kind: preview.identifierKind,
+        value: preview.value,
+        counterparty_id: preview.counterpartyId,
+      });
     const aliases = new Map<string, Set<string>>();
     for (const { source_kind, identifier_kind, value, counterparty_id } of identifiers) {
       const key = JSON.stringify([
@@ -525,16 +533,26 @@ export class LedgerRepository {
   async applyClassificationRule(
     rule: import('../../../core/integration/index.js').ClassificationRule,
   ) {
-    return this.db.runTransactionAction('transaction_classified', async () => {
-      const rows = await this.db.query(
-        `
-    ${recognizedCounterpartiesSql('$7')}
-    UPDATE wallet.transactions t SET counterparty_id=$3,category_id=$4,classification_rule_id=$5,version=t.version+1,updated_at=now()
+    return this.db.runTransactionAction('transaction_classified', () =>
+      this.classificationImpact(rule),
+    );
+  }
+  async classificationImpact(
+    rule: RulePreview | import('../../../core/integration/index.js').ClassificationRule,
+  ) {
+    const preview = 'value' in rule ? rule : undefined;
+    const sql = preview
+      ? 'SELECT count(*)::int AS total FROM wallet.transactions t'
+      : "UPDATE wallet.transactions t SET counterparty_id=$3,category_id=$4,classification_rule_id=$5,category_origin='rule',version=t.version+1,updated_at=now()";
+    const rows = await this.db.query(
+      `
+    ${recognizedCounterpartiesSql('$7', !!preview)}
+    ${sql}
     WHERE t.user_id=$1 AND t.account_id=$2 AND t.transaction_type=$6 AND t.reversed_at IS NULL
       AND t.refund_of_id IS NULL AND t.balance_adjustment IS NULL AND t.transfer_group_id IS NULL
       AND NOT EXISTS(SELECT 1 FROM wallet.transactions r WHERE r.refund_of_id=t.id AND r.reversed_at IS NULL)
       AND NOT t.category_choice_explicit AND (
-        t.category_id IS NULL OR t.classification_rule_id IS NOT NULL OR
+        t.category_id IS NULL OR t.classification_rule_id IS NOT NULL OR t.category_origin IN ('bank','history','default') OR
         (t.source_kind IN ('account_statement','benefit_statement') AND t.managed_kind IS NULL AND (
           EXISTS (SELECT 1 FROM wallet.financial_accounts a WHERE a.id=t.account_id AND a.user_id=t.user_id
             AND t.category_id=CASE WHEN t.transaction_type='expense' THEN a.default_expense_category_id ELSE a.default_income_category_id END)
@@ -544,19 +562,21 @@ export class LedgerRepository {
       )
       AND (t.counterparty_id=$3 OR (t.counterparty_id IS NULL AND EXISTS(SELECT 1 FROM recognized x WHERE x.id=t.id AND x.counterparty_id=$3)))
       AND (t.category_id IS DISTINCT FROM $4 OR t.counterparty_id IS DISTINCT FROM $3 OR t.classification_rule_id IS DISTINCT FROM $5)
-    RETURNING t.id`,
-        [
-          this.db.userId,
-          rule.accountId,
-          rule.counterpartyId,
-          rule.categoryId,
-          rule.id,
-          rule.transactionType,
-          await this.protectedCounterpartyMatches(rule.accountId),
-        ],
-      );
-      return { updated: rows.length };
-    });
+    ${preview ? 'AND t.id IS DISTINCT FROM $11::uuid' : 'RETURNING t.id'}`,
+      [
+        this.db.userId,
+        rule.accountId,
+        rule.counterpartyId,
+        rule.categoryId,
+        rule.id,
+        rule.transactionType,
+        await this.protectedCounterpartyMatches(rule.accountId, preview),
+        ...(preview
+          ? [preview.sourceKind, preview.identifierKind, preview.value, preview.excludeId ?? null]
+          : []),
+      ],
+    );
+    return { updated: preview ? Number(rows[0].total) : rows.length };
   }
   async evidence(id: string) {
     const rows = await this.db.query<StoredSourceEvidence>(
@@ -639,7 +659,7 @@ export class LedgerRepository {
         input.description.trim(),
       );
       const rows = await this.db.query(
-        `INSERT INTO wallet.transactions(id,user_id,account_id,category_id,transaction_date,description,amount_minor,transaction_type,source_operation_id,import_batch_id,source_row,transfer_group_id,balance_adjustment,refund_of_id,counterparty_id,classification_rule_id,source_kind,balance_basis_included,managed_kind,category_choice_explicit,description_ciphertext,amount_ciphertext) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22) RETURNING *`,
+        `INSERT INTO wallet.transactions(id,user_id,account_id,category_id,transaction_date,description,amount_minor,transaction_type,source_operation_id,import_batch_id,source_row,transfer_group_id,balance_adjustment,refund_of_id,counterparty_id,classification_rule_id,source_kind,balance_basis_included,managed_kind,category_choice_explicit,description_ciphertext,amount_ciphertext,category_origin) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23) RETURNING *`,
         [
           id,
           this.db.userId,
@@ -663,6 +683,7 @@ export class LedgerRepository {
           input.categoryChoiceExplicit ?? false,
           ciphertext,
           amount.ciphertext,
+          input.categoryId ? (input.categoryOrigin ?? null) : null,
         ],
       );
       return this.resource(rows[0]);
@@ -768,7 +789,7 @@ export class LedgerRepository {
         input.description.trim(),
       );
       await this.db.query(
-        'UPDATE wallet.transactions SET category_id=$3,transaction_date=$4,description=$5,amount_minor=$6,transaction_type=$7,counterparty_id=$8,classification_rule_id=$9,category_choice_explicit=$10,description_ciphertext=$11,amount_ciphertext=$12,version=version+1,updated_at=now() WHERE user_id=$1 AND id=$2',
+        `UPDATE wallet.transactions SET category_origin=CASE WHEN category_id IS NOT DISTINCT FROM $3 THEN category_origin END,category_id=$3,transaction_date=$4,description=$5,amount_minor=$6,transaction_type=$7,counterparty_id=$8,classification_rule_id=$9,category_choice_explicit=$10,description_ciphertext=$11,amount_ciphertext=$12,version=version+1,updated_at=now() WHERE user_id=$1 AND id=$2`,
         [
           this.db.userId,
           id,

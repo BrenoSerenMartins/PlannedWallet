@@ -74,3 +74,11 @@ export class CounterpartyIdentifierDto {
   @ApiProperty({ type: String }) @IsString() @Length(3, 500) value!: string;
 }
 export class CounterpartyLookupDto extends CounterpartyIdentifierDto {}
+
+export class PreviewRuleDto extends CounterpartyRelationDto {
+  @ApiPropertyOptional({ type: String }) @IsOptional() @IsUUID() counterpartyId?: string;
+  @ApiPropertyOptional({ type: String }) @IsOptional() @IsUUID() excludeId?: string;
+}
+export class RuleImpactDto {
+  @ApiProperty({ type: Number }) updated!: number;
+}

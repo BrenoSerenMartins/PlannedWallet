@@ -124,6 +124,7 @@ class PlanningOpeningDto {
   source!: 'manual' | 'calculated' | 'estimated' | 'unavailable';
 }
 export class MonthlyPlanResourceDto {
+  @ApiPropertyOptional({ type: Number, nullable: true }) projectedResult?: number | null;
   @ApiPropertyOptional({ type: PlanningOpeningDto }) opening?: PlanningOpeningDto;
   @ApiPropertyOptional({ type: [PlannedCardBillDto] }) cardPlans?: PlannedCardBillDto[];
   @ApiPropertyOptional({ type: [PlanningCardBillDto] }) cardBills?: PlanningCardBillDto[];

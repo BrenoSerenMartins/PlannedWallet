@@ -1,3 +1,4 @@
+import { CategoryOrigin } from '../../../shared/ui/category-origin';
 import { Link } from 'react-router-dom';
 import { useId } from 'react';
 import {
@@ -146,7 +147,13 @@ export function MovementTable({
                                   {category.groupName} /{' '}
                                 </span>
                               )}
-                              {category.name}
+                              {category.name}{' '}
+                              <CategoryOrigin
+                                origin={
+                                  item.categoryOrigin ??
+                                  (item.classificationRuleId ? 'rule' : undefined)
+                                }
+                              />
                             </>
                           ) : item.transactionType === 'transfer' ? (
                             'Transferência'

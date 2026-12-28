@@ -56,6 +56,8 @@ export class TransactionResourceDto {
   @ApiPropertyOptional({ enum: ['card', 'investment'], nullable: true }) managedKind?:
     'card' | 'investment' | null;
   @ApiPropertyOptional({ type: String, nullable: true }) counterpartyId?: string | null;
+  @ApiPropertyOptional({ enum: ['manual', 'rule', 'history', 'bank', 'default'], nullable: true })
+  categoryOrigin?: 'manual' | 'rule' | 'history' | 'bank' | 'default' | null;
   @ApiPropertyOptional({ type: String, nullable: true }) classificationRuleId?: string | null;
   @ApiPropertyOptional({ type: String }) sourceKind?: string;
   @ApiPropertyOptional({ type: String, nullable: true }) refundOfId?: string | null;
@@ -122,6 +124,8 @@ export class ImportItemResourceDto {
   @ApiPropertyOptional({ type: () => [CounterpartyCandidateDto] })
   counterpartySuggestions?: CounterpartyCandidateDto[];
   @ApiPropertyOptional({ type: String, nullable: true }) counterpartyId?: string | null;
+  @ApiPropertyOptional({ enum: ['manual', 'rule', 'history', 'bank', 'default'], nullable: true })
+  categoryOrigin?: 'manual' | 'rule' | 'history' | 'bank' | 'default' | null;
   @ApiPropertyOptional({ type: String, nullable: true }) classificationRuleId?: string | null;
   @ApiPropertyOptional({ type: String, nullable: true }) refundOfId?: string | null;
   @ApiProperty({ type: () => [ReconciliationCandidateResourceDto] })
@@ -163,7 +167,14 @@ export class StatementDifferenceDto {
   @ApiProperty({ type: String }) description!: string;
   @ApiProperty({ type: Number }) amount!: number;
 }
+export class StatementCorrectionDto extends StatementDifferenceDto {
+  @ApiProperty({ type: StatementDifferenceDto }) previous!: StatementDifferenceDto;
+}
 export class StatementClosureDto {
+  @ApiProperty({ type: [StatementCorrectionDto] }) corrections!: StatementCorrectionDto[];
+  @ApiProperty({ type: Number }) netMovement!: number;
+  @ApiProperty({ type: Boolean }) replacesPrevious!: boolean;
+
   @ApiProperty({ type: Number }) refunds!: number;
   @ApiProperty({ type: String }) token!: string;
   @ApiProperty({ type: Number }) kept!: number;

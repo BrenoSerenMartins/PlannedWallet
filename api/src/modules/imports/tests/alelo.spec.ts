@@ -355,7 +355,13 @@ it('closes only the selected account month and keeps a reversible classification
     'mudou',
   );
   const preview = await check();
-  await run(() => imports.monthClosure(draft.id, '2026-10', preview.token));
+  await run(() =>
+    imports.monthClosure(draft.id, '2026-10', preview.token, {
+      fullMonthConfirmed: true,
+      coverageStart: '2026-10-01',
+      coverageEnd: '2026-10-31',
+    }),
+  );
   const result = await run(() => imports.preview(draft.id));
   expect(result.closedMonth).toBe('2026-10');
   expect(result.annulled).toHaveLength(2);

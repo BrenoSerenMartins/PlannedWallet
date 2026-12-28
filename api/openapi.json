@@ -1309,6 +1309,40 @@
         "tags": ["Counterparties"]
       }
     },
+    "/v1/counterparties/rule-preview": {
+      "post": {
+        "operationId": "CounterpartiesController_preview",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PreviewRuleDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RuleImpactDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": ["Counterparties"]
+      }
+    },
     "/v1/counterparties/{id}/relations": {
       "post": {
         "operationId": "CounterpartiesController_relate",
@@ -1343,6 +1377,30 @@
         "responses": {
           "200": {
             "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": ["Counterparties"]
+      }
+    },
+    "/v1/counterparties/rules/{id}/preview/{category}": {
+      "get": {
+        "operationId": "CounterpartiesController_previewExisting",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RuleImpactDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -5485,6 +5543,48 @@
         },
         "required": ["name", "enabled"]
       },
+      "PreviewRuleDto": {
+        "type": "object",
+        "properties": {
+          "identifierKind": {
+            "type": "string",
+            "enum": ["description", "store_id"]
+          },
+          "accountId": {
+            "type": "string"
+          },
+          "sourceKind": {
+            "type": "string",
+            "enum": ["manual", "account_statement", "settlement", "benefit_statement"]
+          },
+          "value": {
+            "type": "string"
+          },
+          "transactionType": {
+            "type": "string",
+            "enum": ["income", "expense"]
+          },
+          "categoryId": {
+            "type": "string"
+          },
+          "counterpartyId": {
+            "type": "string"
+          },
+          "excludeId": {
+            "type": "string"
+          }
+        },
+        "required": ["accountId", "sourceKind", "value", "transactionType", "categoryId"]
+      },
+      "RuleImpactDto": {
+        "type": "object",
+        "properties": {
+          "updated": {
+            "type": "number"
+          }
+        },
+        "required": ["updated"]
+      },
       "CounterpartyRelationDto": {
         "type": "object",
         "properties": {
@@ -5992,6 +6092,11 @@
           },
           "counterpartyId": {
             "type": "string",
+            "nullable": true
+          },
+          "categoryOrigin": {
+            "type": "string",
+            "enum": ["manual", "rule", "history", "bank", "default"],
             "nullable": true
           },
           "classificationRuleId": {
@@ -6807,6 +6912,10 @@
       "MonthlyPlanResourceDto": {
         "type": "object",
         "properties": {
+          "projectedResult": {
+            "type": "number",
+            "nullable": true
+          },
           "opening": {
             "$ref": "#/components/schemas/PlanningOpeningDto"
           },
@@ -7460,6 +7569,11 @@
             "type": "string",
             "nullable": true
           },
+          "categoryOrigin": {
+            "type": "string",
+            "enum": ["manual", "rule", "history", "bank", "default"],
+            "nullable": true
+          },
           "classificationRuleId": {
             "type": "string",
             "nullable": true
@@ -7832,6 +7946,15 @@
       "StatementClosureInputDto": {
         "type": "object",
         "properties": {
+          "fullMonthConfirmed": {
+            "type": "boolean"
+          },
+          "coverageStart": {
+            "type": "string"
+          },
+          "coverageEnd": {
+            "type": "string"
+          },
           "month": {
             "type": "string"
           },
@@ -7841,9 +7964,39 @@
         },
         "required": ["month"]
       },
+      "StatementCorrectionDto": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "number"
+          },
+          "previous": {
+            "$ref": "#/components/schemas/StatementDifferenceDto"
+          }
+        },
+        "required": ["date", "description", "amount", "previous"]
+      },
       "StatementClosureDto": {
         "type": "object",
         "properties": {
+          "corrections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StatementCorrectionDto"
+            }
+          },
+          "netMovement": {
+            "type": "number"
+          },
+          "replacesPrevious": {
+            "type": "boolean"
+          },
           "refunds": {
             "type": "number"
           },
@@ -7875,7 +8028,18 @@
             }
           }
         },
-        "required": ["refunds", "token", "kept", "neutral", "annul", "blocked", "missing"]
+        "required": [
+          "corrections",
+          "netMovement",
+          "replacesPrevious",
+          "refunds",
+          "token",
+          "kept",
+          "neutral",
+          "annul",
+          "blocked",
+          "missing"
+        ]
       },
       "ImportConfirmationDto": {
         "type": "object",

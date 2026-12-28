@@ -30,6 +30,8 @@ import {
   UpdateCounterpartyDto,
   ToggleRuleDto,
   CounterpartyRelationDto,
+  PreviewRuleDto,
+  RuleImpactDto,
 } from '../dto/counterparty.dto.js';
 import { CounterpartiesRepository } from '../repositories/counterparties.repository.js';
 @ApiTags('Counterparties')
@@ -96,6 +98,13 @@ export class CounterpartiesController {
       this.service.update(requireUuid(id), input.name, input.enabled, Number(version)),
     );
   }
+  @Post('rule-preview')
+  @ApiBody({ type: PreviewRuleDto })
+  @ApiOkResponse({ type: RuleImpactDto })
+  async preview(@Req() r: AuthenticatedRequest, @Body() body: unknown) {
+    const input = await validateInput(PreviewRuleDto, body);
+    return this.db.forUser(r.identity.id, () => this.rules.preview(input), true);
+  }
   @Post(':id/relations') @ApiBody({ type: CounterpartyRelationDto }) async relate(
     @Req() r: AuthenticatedRequest,
     @Param('id') id: string,
@@ -111,6 +120,17 @@ export class CounterpartiesController {
   ) {
     return this.db.forUser(r.identity.id, () =>
       this.service.removeIdentifier(requireUuid(agent), requireUuid(id)),
+    );
+  }
+  @Get('rules/:id/preview/:category') @ApiOkResponse({ type: RuleImpactDto }) async previewExisting(
+    @Req() r: AuthenticatedRequest,
+    @Param('id') id: string,
+    @Param('category') category: string,
+  ) {
+    return this.db.forUser(
+      r.identity.id,
+      () => this.rules.previewExisting(requireUuid(id), requireUuid(category)),
+      true,
     );
   }
   @Patch('rules/:id') @ApiBody({ type: ToggleRuleDto }) async toggleRule(

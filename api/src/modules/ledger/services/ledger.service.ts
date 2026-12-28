@@ -320,6 +320,9 @@ export class LedgerService implements LedgerWrites, LedgerReads {
     }
     return { linked, categorized };
   }
+  previewClassificationRule(rule: import('../../../core/integration/index.js').RulePreview) {
+    return this.repository.classificationImpact(rule);
+  }
   async applyClassificationRule(ruleId: string) {
     const state = await this.counterparties.snapshot();
     const rule = state.rules.find((rule) => rule.id === ruleId);
@@ -480,12 +483,15 @@ export class LedgerService implements LedgerWrites, LedgerReads {
               (c) => c.id === candidate && !c.archived && c.type === input.transactionType,
             )
           )
-            input = { ...input, categoryId: candidate };
+            input = { ...input, categoryId: candidate, categoryOrigin: 'default' };
         }
         await this.validate(input);
         if (!imported && !['income', 'expense'].includes(input.transactionType))
           throw new UnprocessableEntityException('Use o fluxo de transferência.');
-        const created = await this.repository.insert(input);
+        const created = await this.repository.insert({
+          ...input,
+          categoryOrigin: explicitCategory ? 'manual' : input.categoryOrigin,
+        });
         if (input.rememberCounterparty && input.counterpartyId)
           await this.applyCounterpartyRelation(input.accountId, input.counterpartyId);
         if (input.rememberCategory) await this.applyRememberedRule(input);

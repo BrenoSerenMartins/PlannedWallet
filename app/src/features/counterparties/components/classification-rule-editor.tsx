@@ -1,3 +1,4 @@
+import { RuleImpact } from './rule-summary';
 import { useState } from 'react';
 import type { Category, Counterparty } from '../../../shared/api/resources';
 import { CategorySelect } from '../../../shared/ui/category-select';
@@ -25,13 +26,19 @@ export function ClassificationRuleEditor({
           onChange={(e) => setCategory(e.target.value)}
         />
       </label>
+      {(!rule.enabled || categoryId !== rule.categoryId) && (
+        <RuleImpact
+          value={rule.enabled ? categoryId : rule.categoryId}
+          existing={`/counterparties/rules/${rule.id}/preview/${rule.enabled ? categoryId : rule.categoryId}`}
+        />
+      )}
       <div className="form-actions">
         <Button
           className="secondary compact"
           disabled={busy || !categoryId || categoryId === rule.categoryId}
           onClick={() => onChange(rule.enabled, categoryId)}
         >
-          Aplicar categoria ao histórico
+          {rule.enabled ? 'Aplicar categoria ao histórico' : 'Salvar categoria'}
         </Button>
         <Button
           className="secondary compact"

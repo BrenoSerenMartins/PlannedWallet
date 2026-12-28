@@ -25,19 +25,12 @@ export function PlanningSummary({
 }) {
   const { totals: t } = plan;
   const closedMonth = month < dateToday().slice(0, 7);
-  const remainingBudget = plan.lines.reduce((balance, line) => {
-    if (line.planned === null || line.disabled) return balance;
-    const remaining = Math.max(0, line.planned - line.actual);
-    return balance + (line.type === 'income' ? remaining : -remaining);
-  }, 0);
-  const remainingBills = (plan.cardBills ?? [])
-    .filter((bill) => bill.included)
-    .reduce((amount, bill) => amount + bill.remaining, 0);
-  const projectedResult = closedMonth
-    ? t.actualResult
-    : t.plannedResult === null
-      ? null
-      : t.actualResult + remainingBudget - remainingBills;
+  const projectedResult =
+    plan.projectedResult === undefined
+      ? closedMonth
+        ? t.actualResult
+        : null
+      : plan.projectedResult;
   const opening = plan.opening?.amount;
   const projectedBalance =
     opening == null || projectedResult === null ? null : opening + projectedResult;

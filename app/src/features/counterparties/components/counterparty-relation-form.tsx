@@ -99,6 +99,8 @@ export function CounterpartyRelationForm({
         </div>
         {categoryId && accountId ? (
           <RuleSummary
+            description={value}
+            sourceKind={sourceKind}
             agent={agent}
             categories={categories}
             category={categoryId}

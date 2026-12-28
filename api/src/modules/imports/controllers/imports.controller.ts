@@ -286,7 +286,7 @@ export class ImportsController {
     const input = await validateInput(StatementClosureInputDto, body);
     return this.db.forUser(
       r.identity.id,
-      () => this.imports.monthClosure(requireUuid(id), input.month, input.token),
+      () => this.imports.monthClosure(requireUuid(id), input.month, input.token, input),
       !input.token,
     );
   }

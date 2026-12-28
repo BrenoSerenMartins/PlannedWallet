@@ -35,7 +35,7 @@ export async function notifyDevice() {
     const registration = await navigator.serviceWorker.getRegistration();
     await registration?.showNotification('PlannedWallet', {
       body: 'Uma fatura foi importada. Abra o app para conferir.',
-      icon: '/icon-192.png?v=4',
+      icon: '/icon-192.png?v=5',
       tag: 'invoice-imported',
     });
   } catch {
@@ -57,7 +57,7 @@ export async function notifyBudgetOnDevice(id: string) {
       if (!registration) return;
       await registration.showNotification('PlannedWallet', {
         body: 'Você tem um aviso de orçamento. Abra o Planejamento para conferir.',
-        icon: '/icon-192.png?v=4',
+        icon: '/icon-192.png?v=5',
         tag: `budget-alert:${id}`,
       });
       const latest: string[] = JSON.parse(localStorage.getItem(budgetDeliveryKey) ?? '[]');

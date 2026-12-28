@@ -183,3 +183,14 @@ body .app-loading.app-loading-ready {
     animation: none;
   }
 }
+@media (prefers-reduced-motion: no-preference) {
+  .app-loading-intro .owl-eyes {
+    transform-origin: 50px 68px;
+    animation: owl-blink 210ms 480ms both;
+  }
+}
+@keyframes owl-blink {
+  50% {
+    transform: scaleY(0.08);
+  }
+}

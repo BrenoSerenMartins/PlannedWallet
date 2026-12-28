@@ -1,3 +1,7 @@
+import { useState } from 'react';
+import { BrandSymbol } from '../../shared/ui/brand-symbol';
+import { money } from '../../shared/formatting/money';
+import walletPhoto from './wallet.webp';
 import { Link } from 'react-router-dom';
 import {
   ArrowRight,
@@ -27,39 +31,41 @@ export function LandingPage() {
           <a href="#como-funciona">Como funciona</a>
           <a href="#planos">Planos</a>
         </nav>
-        <Link className="button secondary" to="/painel">
-          Acessar painel <ArrowRight size={16} />
+        <Link className="button secondary" to="/painel" aria-label="Acessar painel">
+          <span className="panel-label">Acessar painel</span>
+          <span className="compact-panel-label">Acessar</span>
+          <ArrowRight size={16} />
         </Link>
       </header>
       <main id="main-content">
         <section className="landing-hero">
           <div className="landing-copy">
-            <span className="landing-kicker">PLANEJAMENTO FINANCEIRO E PATRIMÔNIO</span>
             <h1>
-              O seu mês.
+              Contas, cartões
               <br />
-              Os seus planos.
+              e planos.
               <br />
               <em>Tudo conectado.</em>
             </h1>
             <p>
-              Saiba o que pode gastar hoje e planeje o que quer conquistar amanhã. Suas contas,
-              cartões e patrimônio se encontram em uma visão que faz sentido.
+              Importe seus extratos e faturas, acompanhe os gastos e veja quanto pode guardar até o
+              fim do mês.
             </p>
             <div className="landing-actions">
               <Link className="button" to="/painel?cadastro=1">
                 Criar minha conta <ArrowRight size={18} />
               </Link>
-              <a className="text-button" href="#como-funciona">
-                Conhecer por dentro
+              <a className="text-button" href="#simular">
+                Simular meu mês
               </a>
             </div>
-            <span className="landing-caption">
-              Organize no seu ritmo. No computador ou no celular.
-            </span>
           </div>
-          <ProductPreview />
+          <div className="wallet-scene" aria-hidden="true">
+            <img src={walletPhoto} alt="" fetchPriority="high" />
+            <BrandSymbol />
+          </div>
         </section>
+        <ProductPreview />
         <section id="recursos" className="landing-section" aria-labelledby="landing-benefits-title">
           <div className="landing-section-heading">
             <span className="landing-kicker">DO DIA A DIA AOS PRÓXIMOS PLANOS</span>
@@ -243,20 +249,16 @@ export function LandingPage() {
 }
 
 function ProductPreview() {
+  const [reserve, setReserve] = useState(450);
   return (
-    <div
-      className="landing-preview public-surface"
+    <section
+      id="simular"
+      className="landing-preview"
       aria-label="Exemplo ilustrativo do painel, com valores fictícios"
     >
-      <div className="landing-preview-top">
-        <span>
-          <Wallet size={17} /> Visão geral
-        </span>
-        <span>Seu mês</span>
-      </div>
       <div className="landing-preview-title">
-        <strong>Um olhar para o seu dinheiro</strong>
-        <small>Exemplo ilustrativo · valores fictícios</small>
+        <h2>Quanto dá para guardar?</h2>
+        <small>Simule uma reserva com os valores deste exemplo.</small>
       </div>
       <div className="landing-metrics">
         <div>
@@ -272,28 +274,25 @@ function ProductPreview() {
           <strong>R$ 1.350,00</strong>
         </div>
       </div>
-      <div className="landing-preview-plan">
-        <span>Seu planejamento</span>
-        <strong>Saiba para onde vai cada parte.</strong>
-        <div className="landing-plan-bar" aria-hidden="true">
-          <i />
-          <i />
-          <i />
-        </div>
-        <div className="landing-plan-legend">
-          <span>Essenciais</span>
-          <span>Seus planos</span>
-          <span>Reserva</span>
-        </div>
+      <div className="reserve-demo">
+        <label htmlFor="reserve-demo">
+          No cofrinho <strong>{money(reserve * 100)}</strong>
+        </label>
+        <input
+          type="range"
+          id="reserve-demo"
+          min="0"
+          max="1350"
+          step="50"
+          value={reserve}
+          aria-valuetext={money(reserve * 100)}
+          onChange={(event) => setReserve(event.target.valueAsNumber)}
+        />
       </div>
-      <div className="landing-preview-row">
-        <CreditCard size={18} />
-        <span>
-          Cartões e faturas<small>Compras, parcelas e pagamentos conectados.</small>
-        </span>
-        <ArrowRight size={16} />
-      </div>
-    </div>
+      <output htmlFor="reserve-demo">
+        <Wallet size={19} /> Disponível <strong>{money((1350 - reserve) * 100)}</strong>
+      </output>
+    </section>
   );
 }
 

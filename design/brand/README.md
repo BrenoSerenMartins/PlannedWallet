@@ -1,4 +1,11 @@
-# PlannedWallet — logo exploration v1
+# PlannedWallet
+
+The current mark combines a wallet flap and an owl. The shared outline lives in
+`app/src/shared/branding/owl.ts`. BrandSymbol adds the eye cutouts and the opening
+animation. Keep the public SVG and PNGs in sync with the mark and bump the asset
+version in the manifest, HTML, service worker and device notifications together.
+
+## Historical exploration v1
 
 An abstract pair of offset folded planes suggests a deliberate path and the accumulation of capital. The lockup uses the product's sage/forest/ivory palette. Cinematic atmosphere belongs to the presentation; the reusable mark itself uses flat solid fills.
 

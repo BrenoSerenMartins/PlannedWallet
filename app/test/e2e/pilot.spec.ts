@@ -5299,9 +5299,13 @@ for (const width of [320, 390, 768, 1440])
     await page.setViewportSize({ width, height: 900 });
     await page.goto('/');
     await expect(page.getByRole('heading', { level: 1 })).toContainText('Tudo conectado.');
+    await expect(page.locator('.app-loading')).toHaveCount(0);
+    await page.locator('.wallet-scene img').evaluate((image: HTMLImageElement) => image.decode());
     await expect(page.getByRole('textbox', { name: 'E-mail' })).toHaveCount(0);
     await expectNoHorizontalOverflow(page);
     await page.screenshot({ path: info.outputPath(`landing-${width}.png`), fullPage: true });
+    await page.getByRole('slider', { name: /No cofrinho/ }).press('End');
+    await expect(page.locator('#simular output')).toContainText('R$ 0,00');
     await page.getByRole('link', { name: 'Acessar painel', exact: true }).click();
     await expect(page).toHaveURL('/painel');
     await expect(page.getByRole('textbox', { name: 'E-mail', exact: true })).toBeVisible();

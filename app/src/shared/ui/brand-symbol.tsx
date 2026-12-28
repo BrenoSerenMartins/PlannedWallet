@@ -1,15 +1,24 @@
-/** Flat production mark from design/brand/plannedwallet-symbol-v1.svg. */
+import { useId } from 'react';
+import { owl } from '../branding/owl';
+
 export function BrandSymbol() {
+  const mask = useId();
   return (
     <svg
       className="logo-symbol"
-      viewBox="-12 -18 240 224"
+      viewBox="0 0 100 100"
       fill="currentColor"
       aria-hidden="true"
       focusable="false"
     >
-      <path d="M0 67 Q0 52 14 46 L133 0 Q157 -8 157 17 L157 49 Q157 70 139 77 L19 125 Q6 131 0 146 Z" />
-      <path d="M80 119 L216 63 L216 122 Q216 143 195 151 L88 190 Q80 193 80 184 Z" />
+      <mask id={mask}>
+        <path fill="white" d={owl} />
+        <g className="owl-eyes" fill="black">
+          <circle cx="26" cy="68" r="10" />
+          <circle cx="74" cy="68" r="10" />
+        </g>
+      </mask>
+      <rect width="100" height="100" mask={`url(#${mask})`} />
     </svg>
   );
 }

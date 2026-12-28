@@ -3,10 +3,10 @@ const CACHE = CACHE_PREFIX + '__PLANNEDWALLET_BUILD__';
 const SHELL = [
   '/',
   '/theme.js',
-  '/icon.svg?v=4',
-  '/icon-192.png?v=4',
-  '/icon-512.png?v=4',
-  '/manifest.webmanifest?v=4',
+  '/icon.svg?v=5',
+  '/icon-192.png?v=5',
+  '/icon-512.png?v=5',
+  '/manifest.webmanifest?v=5',
 ];
 self.addEventListener('install', (event) =>
   event.waitUntil(

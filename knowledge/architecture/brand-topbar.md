@@ -4,7 +4,9 @@ The desktop header uses three grid tracks: equal flexible side tracks around the
 
 Desktop links pair existing Lucide destination icons with labels and a soft active surface. Keyboard focus retains an explicit 2px ring. At 1051–1199px, labels are hidden visually to keep controls from overflowing; accessible names and focus/hover tooltips remain available.
 
-The selected product name is PlannedWallet, with the signature “Planejamento financeiro e patrimônio”. The shared wordmark renders PlannedWallet as text, and `app/src/shared/brand.ts` supplies identity for UI labels and download names. HTML page metadata, PWA installation names, authentication, workspace selection, API documentation and export filenames use the new name. The application now uses the folded-plane direction from `design/brand/plannedwallet-symbol-v1.svg`: a shared inline SVG symbol alongside the live wordmark, plus matching favicon and PWA installation icons. The symbol follows the light/dark brand token; icon URLs carry a revision to refresh previously cached wallet artwork.
+The PlannedWallet wordmark uses live text. `app/src/shared/brand.ts` supplies UI labels and download names. The owl wallet outline lives in `app/src/shared/branding/owl.ts`. BrandSymbol adds eye cutouts and the introduction blinks once when motion is allowed. Favicon, installation, notification and service worker assets use revision 5.
+
+The public landing page combines a responsive wallet photo with a local savings simulation. The slider allocates part of a fictional monthly surplus to a pocket without reading or writing account data.
 
 Technical namespaces now use `plannedwallet`: npm workspaces, package scripts/lockfile, browser state, application events, service-worker cache, backup payloads, runtime database role, migration-history schema, cron identity and local/hosting manifests. The local Supabase project label is PlannedWallet. Generic `wallet` SQL schema names remain domain vocabulary, not the former brand.
 

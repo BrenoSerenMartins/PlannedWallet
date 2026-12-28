@@ -533,7 +533,15 @@ export class LedgerRepository {
     WHERE t.user_id=$1 AND t.account_id=$2 AND t.transaction_type=$6 AND t.reversed_at IS NULL
       AND t.refund_of_id IS NULL AND t.balance_adjustment IS NULL AND t.transfer_group_id IS NULL
       AND NOT EXISTS(SELECT 1 FROM wallet.transactions r WHERE r.refund_of_id=t.id AND r.reversed_at IS NULL)
-      AND NOT t.category_choice_explicit AND (t.category_id IS NULL OR t.classification_rule_id IS NOT NULL)
+      AND NOT t.category_choice_explicit AND (
+        t.category_id IS NULL OR t.classification_rule_id IS NOT NULL OR
+        (t.source_kind IN ('account_statement','benefit_statement') AND t.managed_kind IS NULL AND (
+          EXISTS (SELECT 1 FROM wallet.financial_accounts a WHERE a.id=t.account_id AND a.user_id=t.user_id
+            AND t.category_id=CASE WHEN t.transaction_type='expense' THEN a.default_expense_category_id ELSE a.default_income_category_id END)
+          OR (t.transaction_type='expense' AND EXISTS (SELECT 1 FROM wallet.categories c
+            WHERE c.id=t.category_id AND c.user_id=t.user_id AND c.workspace_import_default))
+        ))
+      )
       AND (t.counterparty_id=$3 OR (t.counterparty_id IS NULL AND EXISTS(SELECT 1 FROM recognized x WHERE x.id=t.id AND x.counterparty_id=$3)))
       AND (t.category_id IS DISTINCT FROM $4 OR t.counterparty_id IS DISTINCT FROM $3 OR t.classification_rule_id IS DISTINCT FROM $5)
     RETURNING t.id`,

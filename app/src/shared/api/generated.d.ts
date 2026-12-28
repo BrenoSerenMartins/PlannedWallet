@@ -1540,6 +1540,38 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/v1/imports/{id}/month-closure': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['ImportsController_closeMonth'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/imports/{id}/month-reopen': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['ImportsController_reopenMonth'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/v1/imports/{id}/confirmations': {
     parameters: {
       query?: never;
@@ -2570,6 +2602,7 @@ export interface components {
       reason: string;
     };
     TransactionResourceDto: {
+      statementLocked?: boolean;
       categoryChoiceExplicit?: boolean;
       cardPayment?: components['schemas']['LinkedCardPaymentDto'] | null;
       /** @enum {string|null} */
@@ -2918,6 +2951,11 @@ export interface components {
       status: string;
       transactionId?: string | null;
     };
+    StatementDifferenceDto: {
+      date: string;
+      description: string;
+      amount: number;
+    };
     PreviousImportResourceDto: {
       id: string;
       fileName: string;
@@ -2953,6 +2991,7 @@ export interface components {
       lastFourDigits: string | null;
     };
     ImportItemResourceDto: {
+      independentRefund?: boolean;
       pocketReferenceKey?: string;
       pocketReferenceCovered?: boolean;
       pocketId?: string | null;
@@ -2991,6 +3030,8 @@ export interface components {
       categoryId: string | null;
     };
     ImportBatchResourceDto: {
+      closedMonth?: string | null;
+      annulled?: components['schemas']['StatementDifferenceDto'][];
       pockets?: components['schemas']['AccountResourceDto'][];
       balanceBasis?: components['schemas']['BalanceBasisDto'];
       willInitializeOpening?: boolean;
@@ -3057,6 +3098,19 @@ export interface components {
       action: 'selection' | 'category';
       selected?: boolean;
       categoryId?: string;
+    };
+    StatementClosureInputDto: {
+      month: string;
+      token?: string;
+    };
+    StatementClosureDto: {
+      refunds: number;
+      token: string;
+      kept: number;
+      neutral: number;
+      annul: components['schemas']['StatementDifferenceDto'][];
+      blocked: components['schemas']['StatementDifferenceDto'][];
+      missing: components['schemas']['StatementDifferenceDto'][];
     };
     ImportConfirmationDto: {
       id: string;
@@ -5524,6 +5578,52 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['ImportBatchResourceDto'];
+        };
+      };
+    };
+  };
+  ImportsController_closeMonth: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['StatementClosureInputDto'];
+      };
+    };
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['StatementClosureDto'];
+        };
+      };
+    };
+  };
+  ImportsController_reopenMonth: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ConfirmImportDto'];
+      };
+    };
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ImportConfirmationDto'];
         };
       };
     };

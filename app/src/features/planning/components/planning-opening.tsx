@@ -80,38 +80,54 @@ export function PlanningOpening({
             <dd>{opening.amount === null ? 'Indisponível' : money(opening.amount)}</dd>
           </div>
           <div>
-            <dt>Resultado realizado no mês</dt>
-            <dd>{money(totals.actualResult)}</dd>
+            <dt>Receitas realizadas</dt>
+            <dd>{money(totals.actualIncome)}</dd>
+          </div>
+          <div>
+            <dt>Despesas líquidas</dt>
+            <dd>{money(-totals.actualExpense || 0)}</dd>
           </div>
           {!!totals.carryoverAdjustment && (
             <div>
-              <dt>
-                Ajuste de saldo trazido <small>Incluído no resultado deste mês</small>
-              </dt>
+              <dt>Ajuste de fechamento</dt>
               <dd>{money(totals.carryoverAdjustment)}</dd>
             </div>
           )}
-          {otherMovements !== null && otherMovements !== 0 && (
+          <div>
+            <dt>Resultado realizado no mês</dt>
+            <dd>{money(totals.actualResult)}</dd>
+          </div>
+          {projectedResult !== null && projectedResult !== totals.actualResult && (
             <div>
               <dt>
-                Outros movimentos <small>Diferença entre o resultado e os fluxos das contas</small>
+                Saldo das previsões restantes
+                <small>Receitas menos despesas e faturas pendentes</small>
               </dt>
-              <dd>{money(otherMovements)}</dd>
+              <dd>{money(projectedResult - totals.actualResult)}</dd>
             </div>
           )}
-          <div>
-            <dt>Disponível pelos fluxos registrados</dt>
-            <dd>{opening.available === null ? 'Indisponível' : money(opening.available)}</dd>
-          </div>
-          {projectedResult !== null && (
+          {opening.amount !== null && projectedResult !== null && (
             <div>
-              <dt>
-                Resultado esperado <small>Somado ao saldo trazido para estimar o fechamento</small>
-              </dt>
-              <dd>{money(projectedResult)}</dd>
+              <dt>Saldo no fim do mês</dt>
+              <dd>{money(opening.amount + projectedResult)}</dd>
             </div>
           )}
         </dl>
+        {otherMovements !== null && opening.available !== null && (
+          <details className="planning-flow-details">
+            <summary>Comparar com os fluxos das contas</summary>
+            <dl className="planning-opening-details">
+              <div>
+                <dt>Outros movimentos</dt>
+                <dd>{money(otherMovements)}</dd>
+              </div>
+              <div>
+                <dt>Disponível pelos fluxos registrados</dt>
+                <dd>{money(opening.available)}</dd>
+              </div>
+            </dl>
+          </details>
+        )}
         {editing ? (
           <form
             onSubmit={(event) => {

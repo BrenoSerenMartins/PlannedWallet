@@ -1,27 +1,30 @@
+import { RuleSummary } from './rule-summary';
 import { Select } from '../../../shared/ui/controls/select';
 import { useState } from 'react';
-import type { Account, Category } from '../../../shared/api/resources';
+import type { Account, Category, Counterparty } from '../../../shared/api/resources';
 import { CategorySelect } from '../../../shared/ui/category-select';
 import { Button } from '../../../shared/ui/primitives';
 export function CounterpartyRelationForm({
+  agent,
   accounts,
   categories,
   busy,
   onSave,
 }: {
+  agent: Counterparty;
   accounts: Account[];
   categories: Category[];
   busy: boolean;
   onSave: (value: unknown) => Promise<void>;
 }) {
-  const [accountId, setAccount] = useState(accounts[0]?.id ?? '');
+  const [accountId, setAccount] = useState(accounts.find((a) => !a.archived)?.id ?? '');
   const [sourceKind, setSource] = useState('account_statement');
   const [transactionType, setType] = useState<'income' | 'expense'>('expense');
   const [value, setValue] = useState('');
   const [categoryId, setCategory] = useState('');
   return (
     <details className="secondary-disclosure">
-      <summary>Relacionar uma origem e aplicar ao histórico</summary>
+      <summary>Criar regra de categoria</summary>
       <form
         className="form-stack"
         onSubmit={(e) => {
@@ -38,7 +41,7 @@ export function CounterpartyRelationForm({
       >
         <div className="form-grid">
           <label>
-            Conta da relação
+            Conta da regra
             <Select required value={accountId} onChange={(e) => setAccount(e.target.value)}>
               <option value="">Selecione</option>
               {accounts
@@ -51,7 +54,7 @@ export function CounterpartyRelationForm({
             </Select>
           </label>
           <label>
-            Origem da identificação
+            Origem do lançamento
             <Select value={sourceKind} onChange={(e) => setSource(e.target.value)}>
               <option value="account_statement">Extrato bancário</option>
               <option value="benefit_statement">Extrato de benefício</option>
@@ -85,7 +88,7 @@ export function CounterpartyRelationForm({
             </Select>
           </label>
           <label>
-            Categoria da relação
+            Categoria automática
             <CategorySelect
               categories={categories}
               type={transactionType}
@@ -94,13 +97,21 @@ export function CounterpartyRelationForm({
             />
           </label>
         </div>
-        <p className="field-help">
-          Aplica a lançamentos anteriores reconhecidos que estejam sem categoria ou classificados
-          por uma regra. Escolhas manuais, valores e conciliação serão preservados. Essa categoria
-          passa a valer para este agente, nesta conta e neste tipo de movimento.
-        </p>
+        {categoryId && accountId ? (
+          <RuleSummary
+            agent={agent}
+            categories={categories}
+            category={categoryId}
+            accountId={accountId}
+            type={transactionType}
+          />
+        ) : (
+          <p className="field-help">
+            Escolha a categoria para o histórico e os próximos lançamentos desta conta.
+          </p>
+        )}
         <Button disabled={busy || !accountId || !categoryId || !value.trim()}>
-          Relacionar e aplicar ao histórico
+          Aplicar regra ao histórico
         </Button>
       </form>
     </details>

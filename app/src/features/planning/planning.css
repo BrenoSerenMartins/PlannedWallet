@@ -980,3 +980,52 @@ body .dialog-content .plan-editor .plan-editor-footer {
     align-items: end;
   }
 }
+
+.planning-result-parts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 28px;
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+.planning-result-parts dt,
+.planning-flow-details summary {
+  font-size: var(--text-meta, 12px);
+  color: var(--muted);
+}
+.planning-result-parts dd {
+  margin: 4px 0 0;
+  font-size: var(--text-title, 14px);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.planning-flow-details summary {
+  cursor: pointer;
+  margin-bottom: 16px;
+}
+[data-values-hidden]
+  :is(
+    .planning-result-parts dd,
+    .planning-result-value,
+    .planning-result-footer-row > span,
+    .planning-small-metric-value,
+    .planning-small-metric-foot,
+    .metric-contribution strong,
+    .metric-contribution small,
+    .planning-opening-details dd,
+    .budget-group-actual,
+    .budget-line-actual,
+    .budget-progress-footer,
+    .planning-future-commitments li > strong
+  ) {
+  filter: blur(8px);
+  user-select: none;
+}
+:root[data-ui='bento']
+  body
+  .page-content
+  .planning-page
+  .planning-meter[data-exceeded='true']
+  > span {
+  background: var(--danger);
+}

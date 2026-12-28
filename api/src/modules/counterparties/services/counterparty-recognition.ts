@@ -95,6 +95,13 @@ export function counterpartyRecognition(
     matches.add(alias.counterpartyId);
     exact.set(key, matches);
   }
+  const names = new Map<string, Set<string>>();
+  for (const agent of agents) {
+    const name = comparableCounterpartyIdentifier(agent.name);
+    const ids = names.get(name) ?? new Set<string>();
+    ids.add(agent.id);
+    names.set(name, ids);
+  }
   const identities = agents.map((agent) => ({
     agent,
     names: [
@@ -113,7 +120,7 @@ export function counterpartyRecognition(
   }));
   const candidateCache = new Map<string, CounterpartyCandidate[]>();
   return {
-    identify(description: string, storeId?: string) {
+    identify(description: string, storeId?: string, party?: string, brand?: string) {
       const matches = new Set<string>();
       if (isSpecificCounterpartyIdentifier(description))
         for (const id of exact.get(
@@ -122,6 +129,12 @@ export function counterpartyRecognition(
           matches.add(id);
       if (storeId && sourceKind === 'settlement')
         for (const id of exact.get(`store_id:${storeId.trim()}`) ?? []) matches.add(id);
+      if (!matches.size && sourceKind === 'account_statement' && party && meaningful(party)) {
+        const name = comparableCounterpartyIdentifier(party);
+        for (const id of exact.get('description:' + name) ?? []) matches.add(id);
+        for (const id of names.get(name) ?? []) matches.add(id);
+        if (brand) for (const id of names.get(brand) ?? []) matches.add(id);
+      }
       return matches.size === 1 ? [...matches][0] : null;
     },
     candidates(description: string): CounterpartyCandidate[] {

@@ -1,15 +1,14 @@
+import { recognizeMovement } from '../mappers/movement-engine.js';
 import { comparableCounterpartyIdentifier } from '../../../core/integration/index.js';
 import type { AccountResource } from '../../../core/integration/index.js';
-
-const operations = /^(?:reserva por gastos?|dinheiro reservado|dinheiro retirado)(?: (.*))?$/;
 
 export function pocketMovement(institution: string, type: string, description: string) {
   if (type !== 'transfer') return undefined;
   const label = comparableCounterpartyIdentifier(description);
-  const match = institution === 'mercado_pago' ? operations.exec(label) : null;
-  return { alias: match?.[1] ? label : null, name: match?.[1] ?? null, recognized: !!match };
+  const signal = recognizeMovement(institution, { description, amount: 1 });
+  const name = signal.pocketName ?? null;
+  return { alias: name ? label : null, name, recognized: signal.kind === 'pocket' };
 }
-
 export function matchPocket(
   pockets: AccountResource[],
   movement: NonNullable<ReturnType<typeof pocketMovement>>,

@@ -6,7 +6,7 @@ import { BenefitPlanningNotice } from './components/benefit-planning-notice';
 import { CommitmentsPage } from './commitments-page';
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { validMonth } from '../../shared/formatting/month';
+import { monthDates, validMonth } from '../../shared/formatting/month';
 import { Copy, Pencil, ArrowRight } from 'lucide-react';
 import { dateToday } from '../../shared/formatting/money';
 import { ErrorState, Loading, Modal } from '../../shared/ui/primitives';
@@ -31,6 +31,7 @@ function MonthlyBudgetPage() {
   const [params, setParams] = useSearchParams();
   const requestedMonth = params.get('month');
   const month = validMonth(requestedMonth) ? requestedMonth : dateToday().slice(0, 7);
+  const statementUrl = `/transactions?${new URLSearchParams(monthDates(month))}`;
   const setMonth = (value: string) => {
     if (validMonth(value)) setParams({ month: value });
   };
@@ -99,7 +100,7 @@ function MonthlyBudgetPage() {
             {plan.totals.missingCategoryCount > 0 && (
               <div className="review-banner planning-included">
                 <strong>{plan.totals.missingCategoryCount} itens em Outros</strong>
-                <Link to="/transactions">
+                <Link to={statementUrl}>
                   Organizar <ArrowRight size={14} />
                 </Link>
               </div>
@@ -107,7 +108,7 @@ function MonthlyBudgetPage() {
             {plan.totals.unclassifiedCount > 0 && (
               <div className="review-banner planning-included planning-unclassified">
                 <strong>{plan.totals.unclassifiedCount} movimentos para revisar</strong>
-                <Link to="/transactions?type=unclassified">
+                <Link to={`${statementUrl}&type=unclassified`}>
                   Revisar <ArrowRight size={14} />
                 </Link>
               </div>

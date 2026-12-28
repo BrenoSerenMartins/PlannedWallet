@@ -1,17 +1,19 @@
 import { useState } from 'react';
 import { CounterpartyFields } from '../../counterparties/components/counterparty-fields';
 import { Button } from '../../../shared/ui/primitives';
-import type { ImportItem } from '../../../shared/api/resources';
+import type { Category, ImportItem } from '../../../shared/api/resources';
 type Choice = Pick<
   ImportItem,
   'counterpartyId' | 'counterpartyName' | 'rememberCategory' | 'rememberCounterparty'
 >;
 export function ImportCounterpartyEditor({
+  categories,
   item,
   accountId,
   sourceKind,
   onReview,
 }: {
+  categories: Category[];
   item: ImportItem;
   accountId: string;
   sourceKind: string;
@@ -37,6 +39,8 @@ export function ImportCounterpartyEditor({
   }
   return (
     <CounterpartyFields
+      categories={categories}
+      transactionType={item.transactionType}
       accountId={accountId}
       sourceKind={sourceKind}
       description={item.description}

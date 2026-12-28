@@ -1,6 +1,7 @@
 import { isoDate } from '../../../core/rest/index.js';
 export function transactionResource(row: Record<string, any>) {
   return {
+    statementLocked: !!row.statement_lock_id,
     categoryChoiceExplicit: !!row.category_choice_explicit,
     cardPayment: row.card_payment ?? null,
     managedKind: row.managed_kind ?? null,

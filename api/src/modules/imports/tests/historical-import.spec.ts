@@ -742,3 +742,208 @@ it('detects mixed source periods and invoice months independently from the selec
   expect(statement).toMatchObject({ kind: 'account_statement', institution: 'mercado_pago' });
   expect('months' in statement ? statement.months : []).toEqual(['2026-10']);
 });
+
+it('recognizes only unique full refunds and flags unresolved refunds', async () => {
+  const run = <T>(fn: () => Promise<T>) => db.forUser(db.user, fn);
+  const a = await run(() =>
+    accounts.create({
+      name: 'Statement recognition',
+      institution: 'mercado_pago',
+      type: 'checking',
+      openingBalance: 10000,
+      openingDate: '2026-01-01',
+    }),
+  );
+  const payment = await run(() =>
+    ledger.create({
+      accountId: a.id,
+      transactionType: 'expense',
+      description: 'Pagamento GOOGLE BRASIL',
+      transactionDate: '2026-01-01',
+      amount: -5390,
+    }),
+  );
+  const upload = (name: string, amount: number, description: string) =>
+    run(() =>
+      imports.upload(a.id, Buffer.from(name), name + '.csv', {
+        openingBalance: 4610,
+        closingBalance: 4610 + amount,
+        items: [
+          {
+            sourceRow: 1,
+            sourcePage: 1,
+            transactionDate: '2026-01-03',
+            description,
+            amount,
+            balanceAfter: 4610 + amount,
+            sourceOperationId: name,
+          },
+        ],
+      }),
+    );
+  const refund = await upload('refund-check', 5390, 'Reembolso de pagamento GOOGLE BRASIL');
+  expect(refund.items[0]).toMatchObject({
+    action: 'create',
+    transactionType: 'expense',
+    refundOfId: payment.id,
+  });
+  await run(() => imports.confirm(refund.id, refund.version, 'refund-confirm-auto'));
+  expect((await run(() => accounts.find(a.id))).balance).toBe(10000);
+  const unknown = await upload('unknown-refund', 400, 'Reembolso de pagamento');
+  expect(unknown.items[0].action).toBe('review');
+});
+it('links a refund within the same statement and neutralizes historical pocket charges on closure', async () => {
+  const run = <T>(fn: () => Promise<T>) => db.forUser(db.user, fn);
+  const a = await run(() =>
+    accounts.create({
+      name: 'Monthly replacement',
+      institution: 'mercado_pago',
+      type: 'checking',
+      openingBalance: 10000,
+      openingDate: '2026-01-01',
+    }),
+  );
+  const movements = [
+    ['Pagamento Loja Teste', -1300],
+    ['Reembolso de pagamento Loja Teste', 1300],
+    ['Reserva por gasto Emergências', -20],
+  ] as const;
+  let balance = 10000;
+  const items = movements.map(([description, amount], i) => ({
+    sourceRow: i + 1,
+    sourcePage: 1,
+    transactionDate: '2026-01-0' + (i + 1),
+    description,
+    amount,
+    balanceAfter: (balance += amount),
+    sourceOperationId: 'op' + i,
+  }));
+  const draft = await run(() =>
+    imports.upload(a.id, Buffer.from('monthly closure'), 'monthly.csv', {
+      openingBalance: 10000,
+      closingBalance: balance,
+      items,
+    }),
+  );
+  expect(draft.items[1].refundItemId).toBe(draft.items[0].id);
+  await run(() => imports.confirm(draft.id, draft.version, 'monthly-confirm'));
+  const records = (await run(() => ledger.exportRecords())).filter((r) => r.accountId === a.id);
+  expect(records.find((r) => r.amount > 0)?.refundOfId).toBe(
+    records.find((r) => r.amount === -1300)?.id,
+  );
+  const pocket = records.find((r) => r.amount === -20)!;
+  await run(() =>
+    db.service.runTransactionAction('transaction_classified', () =>
+      db.service.query(
+        "UPDATE wallet.transactions SET transaction_type='expense',category_choice_explicit=false WHERE id=$1",
+        [pocket.id],
+      ),
+    ),
+  );
+  const check = await run(() => imports.monthClosure(draft.id, '2026-01'));
+  expect(check).toMatchObject({ neutral: 1, annul: [], missing: [] });
+  await run(() => imports.monthClosure(draft.id, '2026-01', check.token));
+  expect((await run(() => ledger.find(pocket.id))).transactionType).toBe('transfer');
+  expect((await run(() => accounts.find(a.id))).balance).toBe(9980);
+});
+
+it('keeps ambiguous Pix out of automatic classification and uses manual history for merchants', async () => {
+  const run = <T>(fn: () => Promise<T>) => db.forUser(db.user, fn);
+  const a = await run(() =>
+    accounts.create({
+      name: 'History learning',
+      institution: 'mercado_pago',
+      type: 'checking',
+      openingBalance: 10000,
+      openingDate: '2026-01-01',
+    }),
+  );
+  const category = await run(() =>
+    categories.save({ name: 'History market', type: 'expense', color: '#5ee9b5' }),
+  );
+  for (const description of ['Pix enviado Fulano Teste', 'Pagamento Mercado Exemplo']) {
+    const neutral = description.startsWith('Pix');
+    for (let day = 1; day <= 2; day++)
+      await run(() =>
+        ledger.create(
+          {
+            accountId: a.id,
+            transactionType: neutral ? 'transfer' : 'expense',
+            amount: -100,
+            transactionDate: '2026-01-0' + day,
+            description,
+            categoryId: neutral ? null : category.id,
+            categoryChoiceExplicit: true,
+            sourceKind: 'account_statement',
+          },
+          true,
+        ),
+      );
+  }
+  const items = ['Pix enviado Fulano Teste', 'Pagamento Mercado Exemplo'].map((description, i) => ({
+    description,
+    sourceRow: i + 1,
+    sourcePage: 1,
+    amount: -200,
+    transactionDate: '2026-01-04',
+    sourceOperationId: 'learn' + i,
+    balanceAfter: 9400 - i * 200,
+  }));
+  const draft = await run(() =>
+    imports.upload(a.id, Buffer.from('learn-check'), 'learn.csv', {
+      openingBalance: 9600,
+      closingBalance: 9200,
+      items,
+    }),
+  );
+  expect(draft.items[0].transactionType).toBe('unclassified');
+  expect(draft.items[1].categoryId).toBe(category.id);
+});
+
+it('identifies Mercado Pago parties and nets canceled sales against income', async () => {
+  const run = <T>(fn: () => Promise<T>) => db.forUser(db.user, fn);
+  const a = await run(() =>
+    accounts.create({
+      name: 'Engine test',
+      institution: 'mercado_pago',
+      type: 'checking',
+      openingBalance: 10000,
+      openingDate: '2026-01-01',
+    }),
+  );
+  const agent = await run(() => counterparties.create('Empresa Exemplo'));
+  const cat = await run(() =>
+    categories.save({ name: 'Rendimentos', type: 'income', color: '#5ee9b5' }),
+  );
+  const sale = 'Liberação de dinheiro Venda com Pix';
+  const items = [
+    'Pagamento com QR Pix Empresa Exemplo',
+    'Rendimentos',
+    sale,
+    'Cancelamento de ' + sale,
+  ].map((description, i) => ({
+    description,
+    sourceRow: i + 1,
+    sourcePage: 1,
+    sourceOperationId: 'engine' + i,
+    transactionDate: '2026-01-0' + (i + 2),
+    amount: [-500, 30, 200, -200][i],
+    balanceAfter: [9500, 9530, 9730, 9530][i],
+  }));
+  const draft = await run(() =>
+    imports.upload(a.id, Buffer.from('mp engine'), 'mp.csv', {
+      openingBalance: 10000,
+      closingBalance: 9530,
+      items,
+    }),
+  );
+  expect(draft.items[0].counterpartyId).toBe(agent.id);
+  expect(draft.items[1].categoryId).toBe(cat.id);
+  expect(draft.items[3].refundItemId).toBe(draft.items[2].id);
+  await run(() => imports.confirm(draft.id, draft.version, 'engine-confirm'));
+  const records = (await run(() => ledger.exportRecords())).filter((r) => r.accountId === a.id);
+  expect(records.find((r) => r.amount === -200)).toMatchObject({
+    transactionType: 'income',
+    refundOfId: records.find((r) => r.amount === 200)?.id,
+  });
+});

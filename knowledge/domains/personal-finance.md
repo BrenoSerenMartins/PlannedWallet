@@ -229,3 +229,25 @@ A person/establishment can have multiple account/source descriptions across paym
 
 ## Audited base policy (2026-10-30)
 Manual corrections change the balance base, not financial movements. A reference can come from a complete bank statement or an optional observed current balance after import. Older history triggers a base recalculation instead of adding already compensated money again; contradictory or temporally ambiguous evidence is flagged. Corrections and undo remain auditable and portable. Legacy corrections are converted without changing the total, and their original records remain. No starting fields are required in normal account setup.
+
+### Statement recognition and monthly closure
+
+The account statement remains the source for monthly reconciliation. A normal upload stays incremental. After the month ends in São Paulo, open a confirmed single-month statement in Imports and select “Fechar mês”. The user must attest coverage of the whole month because first and last activity dates cannot prove coverage. The preview checks opening and closing arithmetic where available. It shows missing movements, protected links, corrections and possible annulments. The API recomputes the preview under the account lock. A changed preview requires another confirmation.
+
+Matching consumes each occurrence once. Existing categories and relations survive. Unmatched ordinary rows, including manual entries, are reversed with a reference to the statement. Linked and managed exceptions block closure. The statement locks the account period against new postings, edits to bank facts and individual reversal. Reopening only releases the lock. Reopen before adding rows from a corrected statement, then close with that statement. Annulments are retained in history.
+
+Only consistent explicit choices in the last 500 eligible rows for the same account and source inform category fallback. Configured rules take precedence. A repeated neutral Pix pattern requires verification. Mercado Pago pocket transfers remain neutral even without a named pocket. Unique full refunds use an original purchase with matching merchant or reference within 90 days, including in-file purchases. Ambiguous refunds require review. Alelo matching checks adjacent dates and requires explicit linking. EDI ingestion remains disabled.
+
+### Reconhecimento por instituição
+
+O motor em `imports/mappers/movement-engine.ts` interpreta descrição e sinal por banco. No Mercado Pago, prefixos de Pix e pagamentos permitem identificar a empresa por nome ou vínculo exato sem ambiguidade. Categorias compatíveis com a operação precedem a categoria padrão. Reservas são neutras mesmo sem cofrinho identificado. Cancelamentos de vendas vinculados à receita original reduzem a receita. Divergências de sinal e estornos ambíguos exigem revisão.
+
+No Mercado Pago, pagamentos com Pix, QR Pix e em loja física do mesmo destinatário compartilham aprendizado após duas escolhas manuais consistentes. Pix diretos ficam separados. Nomes comerciais conhecidos e segmentos sugerem apenas categorias existentes do mesmo tipo, após regras e histórico. Processadores genéricos não identificam a loja final.
+
+No Extrato e na revisão de importações, o usuário escolhe entre alterar somente o lançamento, reconhecer a descrição ou aplicar a categoria ao histórico e aos próximos movimentos. A regra vale por conta, pessoa/empresa e direção. Inclui extratos bancários e de benefícios com categoria padrão atual da conta ou de gastos do espaço, desde que a escolha não tenha sido explícita. A troca de regra preserva categorias manuais.
+
+### Fila de planejamento — categorização (pendente)
+
+1. Preservar a origem da categoria na revisão de importações. Alterar apenas a pessoa ou a seleção não deve marcar a categoria automática como manual. Testar também a remoção explícita.
+2. Mostrar antes da confirmação quantos lançamentos a regra retroativa alteraria. Usar os mesmos critérios da aplicação, preservando escolhas manuais.
+3. Identificar na interface a origem da categoria de cada lançamento (regra, histórico, reconhecimento bancário, padrão ou escolha manual).

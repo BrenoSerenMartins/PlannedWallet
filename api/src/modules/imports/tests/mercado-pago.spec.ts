@@ -51,3 +51,29 @@ describe('Mercado Pago source contract', () => {
     ).toThrow('saldo');
   });
 });
+
+import { trustedHistory } from '../services/movement-recognition.js';
+it('uses consistent repeated choices only and rejects generic or conflicting history', () => {
+  const choice = { description: 'Pix enviado Loja Local', type: 'expense', categoryId: 'market' };
+  expect(trustedHistory([choice])(choice.description)).toBeUndefined();
+  expect(trustedHistory([choice, choice])('PIX enviado   Loja Local')?.categoryId).toBe('market');
+  expect(
+    trustedHistory([choice, choice, { ...choice, categoryId: 'other' }])(choice.description),
+  ).toBeUndefined();
+  const generic = { ...choice, description: 'Pix enviado' };
+  expect(trustedHistory([generic, generic])(generic.description)).toBeUndefined();
+});
+
+it('learns consistent merchant choices across payment channels without crossing into direct Pix or other banks', () => {
+  const choices = ['Pagamento com Pix Loja Local', 'Pagamento com QR Pix Loja Local'].map(
+    (description) => ({ description, type: 'expense', categoryId: 'market' }),
+  );
+  const lookup = trustedHistory(choices, 'mercado_pago');
+  const shop = 'Pagamento em loja física Loja Local';
+  expect(lookup(shop)?.categoryId).toBe('market');
+  expect(lookup('Pix enviado Loja Local')).toBeUndefined();
+  expect(trustedHistory(choices, 'c6')(shop)).toBeUndefined();
+  expect(
+    trustedHistory([...choices, { ...choices[0], categoryId: 'other' }], 'mercado_pago')(shop),
+  ).toBeUndefined();
+});

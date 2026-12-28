@@ -5,11 +5,8 @@ import { UnprocessableEntityException } from '@nestjs/common';
 import type { ParsedStatement } from '../contracts/statement.js';
 import { extractAleloStatement } from '../parsers/alelo/benefit.parser.js';
 import { extractMercadoPagoStatement } from '../parsers/mercado-pago/extract-statement.js';
-import { mapAlelo } from '../mappers/alelo/benefit.mapper.js';
-import {
-  mapMercadoPago,
-  mercadoPagoMapperVersion,
-} from '../mappers/mercado-pago/statement.mapper.js';
+import { mapStatement } from '../mappers/movement-engine.js';
+import { mercadoPagoMapperVersion } from '../mappers/mercado-pago/statement.mapper.js';
 export async function extractInstitutionStatement(
   institution: string,
   buffer: Buffer,
@@ -32,14 +29,12 @@ export async function extractInstitutionStatement(
   );
 }
 export function mapInstitutionStatement(statement: ParsedStatement) {
-  if (statement.institution === 'banco_do_brasil' || statement.institution === 'c6')
-    return statement.items.map((item) => ({
-      ...item,
-      transactionType: item.amount > 0 ? ('income' as const) : ('expense' as const),
-    }));
-  return statement.reportType === 'benefit_statement'
-    ? mapAlelo(statement)
-    : mapMercadoPago(statement);
+  return mapStatement(
+    statement,
+    statement.reportType === 'benefit_statement'
+      ? 'alelo'
+      : (statement.institution ?? 'mercado_pago'),
+  );
 }
 export function statementMapperVersion(statement: ParsedStatement) {
   if (statement.institution === 'c6') return `c6/account-${statement.sourceFormat}/1`;

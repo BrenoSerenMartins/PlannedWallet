@@ -508,6 +508,10 @@ describe('Overview expense groups', () => {
       true,
     );
     expect(summary).toMatchObject({ income: 5000, expense: 1700, unclassified: 1 });
+    const plan = await db.forUser(db.user, () => planning.summary('2027-02'));
+    expect(plan.totals.actualExpense).toBe(summary.expense);
+    expect(plan.totals.actualResult).toBe(summary.income - summary.expense);
+    expect(plan.lines.find((line) => line.name === 'Overview food')?.actual).toBe(-800);
     expect(summary.expenseGroups).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ name: 'Outros', groupId: null, amount: 2000, count: 1 }),

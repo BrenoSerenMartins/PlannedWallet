@@ -36,7 +36,7 @@ export interface CounterpartyRules {
   suggest(
     accountId: string,
     sourceKind: SourceKind,
-    entries: Pick<
+    entries: (Pick<
       TransactionInput,
       | 'description'
       | 'transactionType'
@@ -44,7 +44,7 @@ export interface CounterpartyRules {
       | 'counterpartyId'
       | 'counterpartyName'
       | 'sourceStoreId'
-    >[],
+    > & { statementParty?: string; statementBrand?: string })[],
   ): Promise<ClassificationSuggestion[]>;
   resolve(input: TransactionInput, automatic: boolean): Promise<TransactionInput>;
   observe(

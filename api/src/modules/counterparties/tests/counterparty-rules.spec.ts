@@ -854,3 +854,34 @@ it('returns the latest category and version after learning identity from a trans
   expect(accepted.classificationRuleId).toBeTruthy();
   expect(accepted).toEqual(await run(() => ledger.find(original.id)));
 });
+
+it('replaces imported defaults but protects explicit choices of the same category', async () => {
+  const a = await account('History defaults'),
+    fallback = await category('Account fallback'),
+    market = await category('Purchase rule');
+  await run(() => accounts.restoreDefaults(a.id, null, fallback.id));
+  const base = {
+    ...movement(a.id, 'Pagamento Loja Central'),
+    sourceKind: 'account_statement' as const,
+  };
+  const automatic = await run(() => ledger.create(base, true));
+  const manual = await run(() =>
+    ledger.create({ ...base, categoryId: fallback.id, categoryChoiceExplicit: true }, true),
+  );
+  expect(automatic.categoryId).toBe(fallback.id);
+  const agent = await run(() => counterparties.create('Loja Central'));
+  const { CounterpartyRulesWorkflow } = await import('../services/counterparty-rules-workflow.js');
+  const workflow = new CounterpartyRulesWorkflow(counterparties, accounts, ledger);
+  const result = await run(() =>
+    workflow.relate(agent.id, {
+      accountId: a.id,
+      sourceKind: base.sourceKind,
+      transactionType: 'expense',
+      value: base.description,
+      categoryId: market.id,
+    }),
+  );
+  expect(result.updated).toBe(1);
+  expect((await run(() => ledger.find(automatic.id))).categoryId).toBe(market.id);
+  expect((await run(() => ledger.find(manual.id))).categoryId).toBe(fallback.id);
+});

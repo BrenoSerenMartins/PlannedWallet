@@ -171,6 +171,8 @@ export function TransactionForm({
                 setKind(type as typeof kind);
                 setCategory('');
                 setCategoryTouched(false);
+                setRemember(false);
+                setRememberIdentity(false);
               }}
             >
               {type === 'expense'
@@ -184,6 +186,9 @@ export function TransactionForm({
           ),
         )}
       </div>
+      {entry?.statementLocked && (
+        <small>Extrato fechado · valor, data e descrição protegidos</small>
+      )}
       <div className="proportional-fields value-date-fields">
         <label>
           Valor (R$)
@@ -192,12 +197,17 @@ export function TransactionForm({
             required
             value={value}
             onValueChange={setValue}
-            disabled={!!entry && kind === 'transfer'}
+            disabled={entry?.statementLocked || (!!entry && kind === 'transfer')}
           />
         </label>
         <label>
           Data
-          <DatePicker required value={date} onChange={(e) => setDate(e.target.value)} />
+          <DatePicker
+            required
+            disabled={entry?.statementLocked}
+            value={date}
+            onChange={(e) => setDate(e.target.value)}
+          />
         </label>
       </div>
       <label>
@@ -205,8 +215,13 @@ export function TransactionForm({
         <input
           required
           maxLength={500}
+          disabled={entry?.statementLocked}
           value={description}
-          onChange={(e) => setDescription(e.target.value)}
+          onChange={(e) => {
+            setDescription(e.target.value);
+            setRemember(false);
+            setRememberIdentity(false);
+          }}
           placeholder="O que foi esse movimento?"
         />
       </label>
@@ -223,6 +238,8 @@ export function TransactionForm({
               if (!entry) {
                 setCategory('');
                 setCategoryTouched(false);
+                setRemember(false);
+                setRememberIdentity(false);
               }
             }}
           >
@@ -265,6 +282,7 @@ export function TransactionForm({
               onChange={(e) => {
                 setCategory(e.target.value);
                 setCategoryTouched(true);
+                setRemember(false);
               }}
             />
           </label>
@@ -303,6 +321,8 @@ export function TransactionForm({
       )}
       {!selectedCard && kind !== 'transfer' && !entry?.balanceAdjustment && !entry?.refundOfId && (
         <CounterpartyFields
+          categories={categories}
+          transactionType={kind}
           accountId={account}
           description={description}
           sourceKind={entry?.sourceKind ?? 'manual'}
@@ -325,7 +345,7 @@ export function TransactionForm({
       )}
       <div className="form-actions">
         {' '}
-        {entry && (
+        {entry && !entry.statementLocked && (
           <Button
             type="button"
             className="destructive"

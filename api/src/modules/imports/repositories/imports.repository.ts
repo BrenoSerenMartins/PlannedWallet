@@ -21,6 +21,127 @@ export class ImportsRepository {
     return this.db.runTransactionAction(type, action);
   }
 
+  async categoryHistory(accountId: string, source: string) {
+    const rows = await this.db.query(
+      `SELECT t.id,t.description,t.description_ciphertext,t.transaction_type,t.category_id
+      FROM wallet.transactions t WHERE t.user_id=$1 AND t.account_id=$2 AND t.source_kind=$3
+      AND t.reversed_at IS NULL AND t.category_choice_explicit AND t.refund_of_id IS NULL
+      AND t.transfer_group_id IS NULL AND t.managed_kind IS NULL AND t.balance_adjustment IS NULL
+      ORDER BY t.transaction_date DESC,t.id LIMIT 500`,
+      [this.db.userId, accountId, source],
+    );
+    return Promise.all(
+      rows.map(async (row) => ({
+        description: await readTransactionDescription(
+          this.db,
+          row.id,
+          row.description,
+          row.description_ciphertext,
+        ),
+        type: String(row.transaction_type),
+        categoryId: row.category_id as string | null,
+      })),
+    );
+  }
+  async monthMovements(accountId: string, month: string, lock: boolean) {
+    const rows = await this.db.query(
+      `SELECT t.*,
+      (t.transfer_group_id IS NOT NULL OR t.managed_kind IS NOT NULL OR t.refund_of_id IS NOT NULL OR t.balance_adjustment IS NOT NULL
+       OR EXISTS(SELECT FROM wallet.transaction_claims c WHERE c.transaction_id=t.id)
+       OR EXISTS(SELECT FROM wallet.transactions r WHERE r.refund_of_id=t.id AND r.reversed_at IS NULL)) AS protected
+       FROM wallet.transactions t WHERE t.user_id=$1 AND t.account_id=$2 AND t.reversed_at IS NULL
+       AND t.transaction_date >= $3::date AND t.transaction_date < $3::date + interval '1 month'
+       ORDER BY t.transaction_date,t.id ${lock ? 'FOR UPDATE OF t' : ''}`,
+      [this.db.userId, accountId, month + '-01'],
+    );
+    return Promise.all(
+      rows.map(async (r) => ({
+        id: String(r.id),
+        date: isoDate(r.transaction_date),
+        version: Number(r.version),
+        reference: r.source_operation_id,
+        amount: Number(
+          await readTransactionAmount(this.db, {
+            id: r.id,
+            amount_minor: r.amount_minor,
+            amount_ciphertext: r.amount_ciphertext,
+          }),
+        ),
+        description: await readTransactionDescription(
+          this.db,
+          r.id,
+          r.description,
+          r.description_ciphertext,
+        ),
+        explicit: !!r.category_choice_explicit,
+        protected: !!r.protected,
+        type: r.transaction_type,
+        batchId: r.import_batch_id,
+        sourceRow: r.source_row,
+      })),
+    );
+  }
+  async closedBatch(accountId: string, month: string) {
+    const [row] = await this.db.query(
+      'SELECT id FROM wallet.import_batches WHERE user_id=$1 AND account_id=$2 AND closed_month=$3',
+      [this.db.userId, accountId, month + '-01'],
+    );
+    return row?.id as string | undefined;
+  }
+  async releaseMonth(id: string) {
+    await this.db.query(
+      'UPDATE wallet.import_batches SET closed_month=NULL,version=version+1 WHERE user_id=$1 AND id=$2',
+      [this.db.userId, id],
+    );
+    await this.db.query(
+      'UPDATE wallet.transactions SET statement_lock_id=NULL WHERE user_id=$1 AND statement_lock_id=$2',
+      [this.db.userId, id],
+    );
+  }
+  async closeMonth(id: string, month: string, locks: string[], neutral: string[], annul: string[]) {
+    await this.db.query(
+      `UPDATE wallet.transactions SET reversed_at=now(),annulled_by_statement_id=$2,version=version+1
+      WHERE user_id=$1 AND id=ANY($3::uuid[]) AND reversed_at IS NULL`,
+      [this.db.userId, id, annul],
+    );
+    await this.db.query(
+      `UPDATE wallet.transactions SET transaction_type='transfer',category_id=NULL,classification_rule_id=NULL,version=version+1
+      WHERE user_id=$1 AND id=ANY($2::uuid[])`,
+      [this.db.userId, neutral],
+    );
+    await this.db.query(
+      'UPDATE wallet.transactions SET statement_lock_id=$2 WHERE user_id=$1 AND id=ANY($3::uuid[])',
+      [this.db.userId, id, locks],
+    );
+    await this.db.query(
+      'UPDATE wallet.import_batches SET closed_month=$3,version=version+1 WHERE user_id=$1 AND id=$2',
+      [this.db.userId, id, month + '-01'],
+    );
+  }
+  async annulled(id: string) {
+    const rows = await this.db.query(
+      'SELECT * FROM wallet.transactions WHERE user_id=$1 AND annulled_by_statement_id=$2 ORDER BY transaction_date,id',
+      [this.db.userId, id],
+    );
+    return Promise.all(
+      rows.map(async (r) => ({
+        date: isoDate(r.transaction_date),
+        description: await readTransactionDescription(
+          this.db,
+          r.id,
+          r.description,
+          r.description_ciphertext,
+        ),
+        amount: Number(
+          await readTransactionAmount(this.db, {
+            id: r.id,
+            amount_minor: r.amount_minor,
+            amount_ciphertext: r.amount_ciphertext,
+          }),
+        ),
+      })),
+    );
+  }
   async list() {
     return this.db.query(
       'SELECT id,file_name AS "fileName",status,created_at AS "createdAt" FROM wallet.import_batches WHERE user_id=$1 ORDER BY created_at DESC LIMIT 100',

@@ -330,3 +330,90 @@ it('exports benefit source facts without fake external IDs and keeps MP source k
       .digest('hex'),
   );
 });
+
+it('closes only the selected account month and keeps a reversible classification workflow', async () => {
+  const a = await account('Close statement');
+  const create = (transactionDate: string) =>
+    ledger.create({
+      accountId: a.id,
+      transactionType: 'expense',
+      amount: -500,
+      transactionDate,
+      description: 'Manual',
+    });
+  await run(() => create('2026-10-09'));
+  await run(() => create('2026-09-09'));
+  const parsed = parseAleloPages(sample());
+  parsed.items = parsed.items.filter((i) => i.amount < 0);
+  const draft = await run(() => imports.upload(a.id, Buffer.from('closure'), 'sample.pdf', parsed));
+  await run(() => imports.confirm(draft.id, draft.version, 'closure-confirm'));
+  const check = () => run(() => imports.monthClosure(draft.id, '2026-10'));
+  const first = await check();
+  expect(first.annul).toHaveLength(1);
+  await run(() => create('2026-10-10'));
+  await expect(run(() => imports.monthClosure(draft.id, '2026-10', first.token))).rejects.toThrow(
+    'mudou',
+  );
+  const preview = await check();
+  await run(() => imports.monthClosure(draft.id, '2026-10', preview.token));
+  const result = await run(() => imports.preview(draft.id));
+  expect(result.closedMonth).toBe('2026-10');
+  expect(result.annulled).toHaveLength(2);
+  expect((await run(() => accounts.find(a.id))).balance).toBe(-2500);
+  const row = (await run(() => ledger.exportRecords())).find(
+    (t) => t.accountId === a.id && t.transactionDate.startsWith('2026-10'),
+  )!;
+  const current = await run(() => ledger.find(row.id));
+  await expect(
+    run(() =>
+      ledger.update(
+        row.id,
+        {
+          accountId: a.id,
+          description: 'Change',
+          amount: -1000,
+          transactionDate: row.transactionDate,
+          transactionType: 'expense',
+        },
+        String(current.version),
+      ),
+    ),
+  ).rejects.toThrow('protegidos');
+  await expect(run(() => ledger.reverse(row.id, String(current.version)))).rejects.toThrow(
+    'Reabra',
+  );
+  await expect(run(() => create('2026-10-17'))).rejects.toThrow();
+  await run(() => imports.reopenMonth(draft.id, result.version));
+  await run(() => create('2026-10-17'));
+});
+
+it('flags adjacent-day benefit purchases without silently merging them', async () => {
+  const a = await account('Posting delay');
+  const parsed = parseAleloPages(sample());
+  parsed.items = parsed.items.filter((i) => i.amount < 0).slice(0, 1);
+  const first = await run(() =>
+    imports.upload(a.id, Buffer.from('delayed-first'), 'first.pdf', parsed),
+  );
+  await run(() => imports.confirm(first.id, first.version, 'confirm-delayed-first'));
+  parsed.items[0].transactionDate = '2026-10-01';
+  const next = await run(() =>
+    imports.upload(a.id, Buffer.from('delayed-next'), 'next.pdf', parsed),
+  );
+  expect(next.items[0]).toMatchObject({ action: 'review', selected: false });
+  expect(next.items[0].candidateIds).toHaveLength(1);
+  const linked = await run(() =>
+    imports.review(
+      next.id,
+      next.items[0].id,
+      {
+        transactionType: 'expense',
+        selected: true,
+        linkedTransactionId: next.items[0].candidateIds[0],
+      },
+      String(next.version),
+    ),
+  );
+  expect(linked.items[0].action).toBe('reconcile');
+  await run(() => imports.confirm(next.id, linked.version, 'confirm-delayed-next'));
+  expect((await run(() => accounts.find(a.id))).balance).toBe(-1000);
+});

@@ -97,6 +97,7 @@ export function CounterpartyPanel({
               </small>
             </label>
             <CounterpartyRelationForm
+              agent={agent}
               accounts={accounts}
               categories={categories}
               busy={busy}

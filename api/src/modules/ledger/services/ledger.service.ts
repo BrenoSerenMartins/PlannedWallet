@@ -527,6 +527,13 @@ export class LedgerService implements LedgerWrites, LedgerReads {
       requireVersion(current.version, version);
       if (current.transferGroupId)
         throw new ConflictException('Uma transferência deve ser corrigida como um conjunto.');
+      if (
+        current.statementLocked &&
+        (current.amount !== input.amount ||
+          current.description !== input.description.trim() ||
+          current.transactionDate !== input.transactionDate)
+      )
+        throw new ConflictException('Valor, data e descrição protegidos pelo extrato mensal.');
       if (input.accountId !== current.accountId)
         throw new ConflictException('A conta de um lançamento não pode ser substituída.');
       if (input.transactionType === 'transfer') {
@@ -604,6 +611,8 @@ export class LedgerService implements LedgerWrites, LedgerReads {
         for (const accountId of accountIds.sort()) await this.accounts.find(accountId, true);
         const latest = await this.find(id, true);
         requireVersion(latest.version, version);
+        if (latest.statementLocked)
+          throw new ConflictException('Reabra o mês em Importações antes de desfazer.');
         if ((await this.repository.refundedAmount(id)) > 0)
           throw new ConflictException('Desfaça as devoluções antes da operação original.');
         await this.repository.reverse(id, latest.transferGroupId);

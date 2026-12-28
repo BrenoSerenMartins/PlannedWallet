@@ -13,6 +13,10 @@ import {
   Min,
 } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+export class StatementClosureInputDto {
+  @ApiProperty({ type: String }) @IsString() @Length(7, 7) month!: string;
+  @ApiPropertyOptional({ type: String }) @IsOptional() @IsString() @Length(64, 64) token?: string;
+}
 export class ReviewItemDto {
   @ApiPropertyOptional({ type: String })
   @IsOptional()

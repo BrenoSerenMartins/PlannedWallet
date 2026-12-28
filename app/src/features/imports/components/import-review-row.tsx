@@ -83,6 +83,23 @@ export function ImportReviewRow({
             }
           </span>
         )}
+        {item.independentRefund && (
+          <button
+            type="button"
+            className="secondary"
+            disabled={locked}
+            onClick={() =>
+              void onReview(item, {
+                confirmNew: true,
+                selected: true,
+                transactionType: item.amount < 0 ? 'expense' : 'income',
+                refundOfId: null,
+              })
+            }
+          >
+            {item.amount < 0 ? 'Manter como despesa' : 'Manter como receita'}
+          </button>
+        )}
         {!!item.refundCandidates?.length && !item.duplicateLocked && (
           <label>
             Operação original da devolução
@@ -114,6 +131,7 @@ export function ImportReviewRow({
           !item.refundOfId &&
           ['income', 'expense'].includes(item.transactionType) && (
             <ImportCounterpartyEditor
+              categories={categories}
               key={`${item.id}-${item.counterpartyId ?? ''}`}
               item={item}
               accountId={accountId}

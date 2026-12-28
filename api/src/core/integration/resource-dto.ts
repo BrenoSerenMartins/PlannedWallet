@@ -49,6 +49,7 @@ export class LinkedCardPaymentDto {
   @ApiProperty({ type: String }) paymentId!: string;
 }
 export class TransactionResourceDto {
+  @ApiPropertyOptional({ type: Boolean }) statementLocked?: boolean;
   @ApiPropertyOptional({ type: Boolean }) categoryChoiceExplicit?: boolean;
   @ApiPropertyOptional({ type: LinkedCardPaymentDto, nullable: true })
   cardPayment?: LinkedCardPaymentDto | null;
@@ -108,6 +109,7 @@ export class ReconciliationCandidateResourceDto {
   @ApiProperty({ type: String }) description!: string;
 }
 export class ImportItemResourceDto {
+  @ApiPropertyOptional({ type: Boolean }) independentRefund?: boolean;
   @ApiPropertyOptional({ type: String }) pocketReferenceKey?: string;
   @ApiPropertyOptional({ type: Boolean }) pocketReferenceCovered?: boolean;
   @ApiPropertyOptional({ type: String, nullable: true }) pocketId?: string | null;
@@ -156,7 +158,23 @@ export class PreviousImportResourceDto {
   @ApiProperty({ type: String }) firstDate!: string;
   @ApiProperty({ type: String }) lastDate!: string;
 }
+export class StatementDifferenceDto {
+  @ApiProperty({ type: String }) date!: string;
+  @ApiProperty({ type: String }) description!: string;
+  @ApiProperty({ type: Number }) amount!: number;
+}
+export class StatementClosureDto {
+  @ApiProperty({ type: Number }) refunds!: number;
+  @ApiProperty({ type: String }) token!: string;
+  @ApiProperty({ type: Number }) kept!: number;
+  @ApiProperty({ type: Number }) neutral!: number;
+  @ApiProperty({ type: [StatementDifferenceDto] }) annul!: StatementDifferenceDto[];
+  @ApiProperty({ type: [StatementDifferenceDto] }) blocked!: StatementDifferenceDto[];
+  @ApiProperty({ type: [StatementDifferenceDto] }) missing!: StatementDifferenceDto[];
+}
 export class ImportBatchResourceDto {
+  @ApiPropertyOptional({ type: String, nullable: true }) closedMonth?: string | null;
+  @ApiPropertyOptional({ type: [StatementDifferenceDto] }) annulled?: StatementDifferenceDto[];
   @ApiPropertyOptional({ type: [AccountResourceDto] }) pockets?: AccountResourceDto[];
   @ApiPropertyOptional({ type: () => BalanceBasisDto }) balanceBasis?: BalanceBasisDto;
   @ApiPropertyOptional({ type: Boolean }) willInitializeOpening?: boolean;

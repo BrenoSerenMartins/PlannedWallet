@@ -1,4 +1,6 @@
-import { ToggleField } from '../../../shared/ui/controls/toggle-field';
+import { RuleSummary } from './rule-summary';
+import { useId } from 'react';
+import type { Category } from '../../../shared/api/resources';
 import { Select } from '../../../shared/ui/controls/select';
 import '../counterparties.css';
 import { useEffect, useState, type ReactNode } from 'react';
@@ -8,6 +10,8 @@ import { Link } from 'react-router-dom';
 import { request, jsonBody } from '../../../shared/api/client';
 import type { Counterparty, CounterpartyCandidate } from '../../../shared/api/resources';
 export function CounterpartyFields({
+  categories,
+  transactionType,
   accountId,
   description,
   sourceKind = 'manual',
@@ -24,6 +28,8 @@ export function CounterpartyFields({
   onRemember,
   children,
 }: {
+  categories: Category[];
+  transactionType: string;
   accountId: string;
   description: string;
   sourceKind?: string;
@@ -40,6 +46,8 @@ export function CounterpartyFields({
   onName: (value: string) => void;
   onRemember: (value: boolean) => void;
 }) {
+  const group = useId();
+  const apply = !!category && remember;
   const query = useQuery({
     queryKey: ['counterparties'],
     queryFn: () => request<Counterparty[]>('/counterparties'),
@@ -74,7 +82,8 @@ export function CounterpartyFields({
           candidates={visibleCandidates}
           onSelect={(id) => {
             onAgent(id);
-            onRememberIdentity(true);
+            onRemember(false);
+            onRememberIdentity(false);
           }}
         />
       )}
@@ -87,7 +96,8 @@ export function CounterpartyFields({
               value={agent}
               onChange={(e) => {
                 onAgent(e.target.value);
-                if (!e.target.value) onRememberIdentity(false);
+                onRemember(false);
+                onRememberIdentity(false);
               }}
               disabled={query.isPending || query.isError}
             >
@@ -115,19 +125,64 @@ export function CounterpartyFields({
               />
             </label>
           )}
-          {agent && (
-            <div className="form-stack">
+          {agent && (sourceKind !== 'settlement' || category) && (
+            <fieldset className="rule-scope">
+              <legend>Onde aplicar?</legend>
+              <label className="rule-option">
+                <input
+                  type="radio"
+                  name={group}
+                  checked={!apply && !rememberIdentity}
+                  onChange={() => {
+                    onRemember(false);
+                    onRememberIdentity(false);
+                  }}
+                />
+                Só neste lançamento
+              </label>
               {sourceKind !== 'settlement' && (
-                <ToggleField checked={rememberIdentity} onChange={onRememberIdentity}>
+                <label className="rule-option">
+                  <input
+                    type="radio"
+                    name={group}
+                    checked={!apply && rememberIdentity}
+                    onChange={() => {
+                      onRemember(false);
+                      onRememberIdentity(true);
+                    }}
+                  />
                   Reconhecer esta descrição nesta conta
-                </ToggleField>
+                </label>
               )}
               {category && (
-                <ToggleField checked={remember} onChange={onRemember}>
-                  Usar esta categoria em lançamentos do mesmo tipo
-                </ToggleField>
+                <label className="rule-option">
+                  <input
+                    type="radio"
+                    name={group}
+                    checked={apply}
+                    onChange={() => {
+                      onRemember(true);
+                      onRememberIdentity(false);
+                    }}
+                  />
+                  Aplicar categoria ao histórico e aos próximos
+                </label>
               )}
-            </div>
+              {apply ? (
+                <RuleSummary
+                  agent={query.data?.find((a) => a.id === agent)}
+                  accountId={accountId}
+                  category={category}
+                  categories={categories}
+                  type={transactionType}
+                />
+              ) : rememberIdentity ? (
+                <div className="rule-summary">
+                  Vincula a descrição no histórico e nos próximos lançamentos. Regras de categoria
+                  existentes continuam valendo.
+                </div>
+              ) : null}
+            </fieldset>
           )}
           <Link className="text-button" to="/counterparties">
             Gerenciar cadastros

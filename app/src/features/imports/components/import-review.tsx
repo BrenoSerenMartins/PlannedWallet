@@ -1,3 +1,4 @@
+import { StatementClosure } from './statement-closure';
 import { HelpTip, Tooltip } from '../../../shared/ui/tooltip';
 import { ImportBulkReview } from './import-bulk-review';
 import { money } from '../../../shared/formatting/money';
@@ -79,6 +80,9 @@ export function ImportReview({
         }}
       />
       <ImportSourceSummary batch={batch} />
+      {status === 'confirmed' && (
+        <StatementClosure key={batch.id} batch={batch} refresh={refresh} />
+      )}
       {batch.reportType === 'benefit_statement' && (
         <div className="context-help-line">
           <div>
@@ -176,7 +180,7 @@ export function ImportReview({
                 ? 'Extrato salvo apenas para consulta.'
                 : 'Importação desfeita.'}
           </strong>
-          {status === 'confirmed' && (
+          {status === 'confirmed' && !batch.closedMonth && (
             <Button
               className="secondary"
               disabled={busy || awaitingConfirmationRefresh}

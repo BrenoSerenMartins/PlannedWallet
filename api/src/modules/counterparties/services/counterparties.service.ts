@@ -163,7 +163,7 @@ export class CounterpartiesService implements CounterpartyRules {
   async suggest(
     accountId: string,
     sourceKind: SourceKind,
-    entries: Pick<
+    entries: (Pick<
       TransactionInput,
       | 'description'
       | 'transactionType'
@@ -171,7 +171,7 @@ export class CounterpartiesService implements CounterpartyRules {
       | 'counterpartyId'
       | 'counterpartyName'
       | 'sourceStoreId'
-    >[],
+    > & { statementParty?: string; statementBrand?: string })[],
   ) {
     const state = await this.snapshot();
     const categories = await this.categories.list();
@@ -198,7 +198,12 @@ export class CounterpartiesService implements CounterpartyRules {
         ? null
         : entry.counterpartyId !== undefined
           ? entry.counterpartyId
-          : recognition.identify(entry.description, entry.sourceStoreId);
+          : recognition.identify(
+              entry.description,
+              entry.sourceStoreId,
+              entry.statementParty,
+              entry.statementBrand,
+            );
       const rule = rules.get(`${counterpartyId}:${entry.transactionType}`);
       const apply = !entry.categoryId && !!rule;
       return {

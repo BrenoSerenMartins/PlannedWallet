@@ -1,3 +1,4 @@
+import { StatementClosureDto } from '../../../core/integration/resource-dto.js';
 import { ImportQueueService } from '../services/import-queue.service.js';
 import type { Response } from 'express';
 import { ImportConfirmationDto } from '../dto/import-confirmation.dto.js';
@@ -33,6 +34,7 @@ import { validateInput } from '../../../core/http/index.js';
 import { requireUuid } from '../../../core/rest/index.js';
 import { ImportsService } from '../services/imports.service.js';
 import {
+  StatementClosureInputDto,
   BulkReviewDto,
   ReviewItemDto,
   ConfirmImportDto,
@@ -276,6 +278,30 @@ export class ImportsController {
       await this.imports.requireStatementImport(id);
       return this.imports.bulkReview(id, input);
     });
+  }
+  @Post(':id/month-closure')
+  @ApiBody({ type: StatementClosureInputDto })
+  @ApiCreatedResponse({ type: StatementClosureDto })
+  async closeMonth(@Req() r: AuthenticatedRequest, @Param('id') id: string, @Body() body: unknown) {
+    const input = await validateInput(StatementClosureInputDto, body);
+    return this.db.forUser(
+      r.identity.id,
+      () => this.imports.monthClosure(requireUuid(id), input.month, input.token),
+      !input.token,
+    );
+  }
+  @Post(':id/month-reopen')
+  @ApiBody({ type: ConfirmImportDto })
+  @ApiCreatedResponse({ type: ImportConfirmationDto })
+  async reopenMonth(
+    @Req() r: AuthenticatedRequest,
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ) {
+    const input = await validateInput(ConfirmImportDto, body);
+    return this.db.forUser(r.identity.id, () =>
+      this.imports.reopenMonth(requireUuid(id), input.version),
+    );
   }
   @Post(':id/confirmations')
   @ApiOkResponse({ type: ImportConfirmationDto })

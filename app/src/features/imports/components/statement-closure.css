@@ -1,0 +1,26 @@
+.statement-closure {
+  display: flex;
+  justify-content: flex-end;
+  margin-block: 12px;
+}
+.statement-differences ul {
+  padding: 0;
+  margin: 8px 0;
+  max-height: 28vh;
+  overflow: auto;
+}
+.statement-differences li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+  font-size: 14px;
+}
+.statement-differences li span {
+  overflow-wrap: anywhere;
+}
+.statement-differences li strong {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}

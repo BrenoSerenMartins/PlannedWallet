@@ -3084,6 +3084,74 @@
         "tags": ["Imports"]
       }
     },
+    "/v1/imports/{id}/month-closure": {
+      "post": {
+        "operationId": "ImportsController_closeMonth",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StatementClosureInputDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatementClosureDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": ["Imports"]
+      }
+    },
+    "/v1/imports/{id}/month-reopen": {
+      "post": {
+        "operationId": "ImportsController_reopenMonth",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmImportDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportConfirmationDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": ["Imports"]
+      }
+    },
     "/v1/imports/{id}/confirmations": {
       "post": {
         "operationId": "ImportsController_confirm",
@@ -5902,6 +5970,9 @@
       "TransactionResourceDto": {
         "type": "object",
         "properties": {
+          "statementLocked": {
+            "type": "boolean"
+          },
           "categoryChoiceExplicit": {
             "type": "boolean"
           },
@@ -7199,6 +7270,21 @@
         },
         "required": ["id", "date", "status"]
       },
+      "StatementDifferenceDto": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "number"
+          }
+        },
+        "required": ["date", "description", "amount"]
+      },
       "PreviousImportResourceDto": {
         "type": "object",
         "properties": {
@@ -7330,6 +7416,9 @@
       "ImportItemResourceDto": {
         "type": "object",
         "properties": {
+          "independentRefund": {
+            "type": "boolean"
+          },
           "pocketReferenceKey": {
             "type": "string"
           },
@@ -7484,6 +7573,16 @@
       "ImportBatchResourceDto": {
         "type": "object",
         "properties": {
+          "closedMonth": {
+            "type": "string",
+            "nullable": true
+          },
+          "annulled": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StatementDifferenceDto"
+            }
+          },
           "pockets": {
             "type": "array",
             "items": {
@@ -7729,6 +7828,54 @@
           }
         },
         "required": ["version", "itemIds", "action"]
+      },
+      "StatementClosureInputDto": {
+        "type": "object",
+        "properties": {
+          "month": {
+            "type": "string"
+          },
+          "token": {
+            "type": "string"
+          }
+        },
+        "required": ["month"]
+      },
+      "StatementClosureDto": {
+        "type": "object",
+        "properties": {
+          "refunds": {
+            "type": "number"
+          },
+          "token": {
+            "type": "string"
+          },
+          "kept": {
+            "type": "number"
+          },
+          "neutral": {
+            "type": "number"
+          },
+          "annul": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StatementDifferenceDto"
+            }
+          },
+          "blocked": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StatementDifferenceDto"
+            }
+          },
+          "missing": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StatementDifferenceDto"
+            }
+          }
+        },
+        "required": ["refunds", "token", "kept", "neutral", "annul", "blocked", "missing"]
       },
       "ImportConfirmationDto": {
         "type": "object",

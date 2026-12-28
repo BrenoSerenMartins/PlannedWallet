@@ -378,6 +378,27 @@ function monthlyPlan(month: string, version = 1) {
   };
 }
 for (const width of [360, 1440])
+  test(`planning balance breakdown at ${width}px`, async ({ page }) => {
+    await signedIn(page);
+    await page.setViewportSize({ width, height: 900 });
+    const month = '2030-12';
+    await page.route('**/v1/planning/**', (route) =>
+      route.fulfill({
+        json: {
+          ...monthlyPlan(month),
+          opening: { amount: 10000, available: 235000, source: 'estimated' },
+        },
+      }),
+    );
+    await page.goto('/planning?month=' + month);
+    await expect(page.locator('.planning-result-value')).toContainText('2.550,00');
+    await expect(page.locator('.planning-result-parts')).toContainText('2.450,00');
+    await expectNoHorizontalOverflow(page);
+    await page.getByText('Conferir saldos', { exact: true }).click();
+    await expect(page.getByRole('dialog')).toContainText('2.550,00');
+    await expectNoHorizontalOverflow(page);
+  });
+for (const width of [360, 1440])
   test(`monthly planning save, copy and themes at ${width}px`, async ({ page }) => {
     await signedIn(page);
     await page.setViewportSize({ width, height: 1000 });
@@ -1996,7 +2017,7 @@ test('a transaction can explicitly remember an agent category without imposing a
     'new',
   );
   await fillControl(dialog.getByLabel('Nome da pessoa ou estabelecimento'), 'Supermercado Exemplo');
-  await dialog.getByLabel(/Usar esta categoria em lançamentos do mesmo tipo/).check();
+  await dialog.getByLabel(/Aplicar categoria ao histórico e aos próximos/).check();
   await dialog.getByRole('button', { name: 'Registrar movimento', exact: true }).click();
   await expect(dialog).toHaveCount(0);
   expect(saved).toMatchObject({
@@ -2032,12 +2053,12 @@ for (const width of [390, 1440])
       page.getByRole('heading', { name: 'Pessoas e empresas', exact: true }),
     ).toBeVisible();
     await page.getByText(automationAgent.name, { exact: true }).click();
-    await page.getByText('Relacionar uma origem e aplicar ao histórico', { exact: true }).click();
+    await page.getByText('Criar regra de categoria', { exact: true }).click();
     await chooseSelect(
-      page.getByRole('combobox', { name: 'Conta da relação', exact: true }),
+      page.getByRole('combobox', { name: 'Conta da regra', exact: true }),
       account.id,
     );
-    await page.getByRole('combobox', { name: 'Origem da identificação', exact: true }).click();
+    await page.getByRole('combobox', { name: 'Origem do lançamento', exact: true }).click();
     await expect(page.getByRole('listbox').locator('[data-value="settlement"]')).toHaveCount(0);
     await page.keyboard.press('Escape');
     await fillControl(
@@ -2045,12 +2066,10 @@ for (const width of [390, 1440])
       'Pix enviado Mercado Exemplo',
     );
     await chooseSelect(
-      page.getByRole('combobox', { name: 'Categoria da relação', exact: true }),
+      page.getByRole('combobox', { name: 'Categoria automática', exact: true }),
       automationCategory.id,
     );
-    await page
-      .getByRole('button', { name: 'Relacionar e aplicar ao histórico', exact: true })
-      .click();
+    await page.getByRole('button', { name: 'Aplicar regra ao histórico', exact: true }).click();
     await expect(
       page.getByRole('status').filter({ hasText: '7 lançamentos atualizados' }),
     ).toBeVisible();
@@ -2124,7 +2143,7 @@ test('import review saves learning intent for confirmation and shows the automat
     page.getByRole('combobox', { name: 'Pessoa ou estabelecimento', exact: true }),
     automationAgent.id,
   );
-  await page.getByLabel(/Usar esta categoria em lançamentos do mesmo tipo/).check();
+  await page.getByLabel(/Aplicar categoria ao histórico e aos próximos/).check();
   await page
     .getByRole('button', { name: 'Salvar relação para a confirmação', exact: true })
     .click();
@@ -2217,10 +2236,9 @@ for (const width of [390, 1440])
       dialog.getByRole('combobox', { name: 'Pessoa ou estabelecimento', exact: true }),
       maria.id,
     );
-    await expect(dialog.getByLabel('Reconhecer esta descrição nesta conta')).toBeChecked();
-    await expect(dialog.getByLabel('Usar esta categoria em lançamentos do mesmo tipo')).toHaveCount(
-      0,
-    );
+    await expect(dialog.getByLabel('Só neste lançamento')).toBeChecked();
+    await dialog.getByLabel('Reconhecer esta descrição nesta conta').check();
+    await expect(dialog.getByLabel('Aplicar categoria ao histórico e aos próximos')).toHaveCount(0);
     await dialog.getByRole('button', { name: 'Registrar movimento', exact: true }).click();
     await expect(dialog).toHaveCount(0);
     expect(saved).toMatchObject({
@@ -6410,4 +6428,65 @@ for (const width of [390, 1440])
     else expect(expense!.y).toBeGreaterThan(income!.y + income!.height);
     await expect(body).toHaveCSS('overflow-y', 'auto');
     await expectNoHorizontalOverflow(page);
+  });
+
+for (const width of [360, 1440])
+  test(`statement month closure preview at ${width}px`, async ({ page }) => {
+    await signedIn(page);
+    await page.setViewportSize({ width, height: 860 });
+    const id = '88888888-8888-4888-8888-888888888888';
+    let closed = false;
+    const annul = [{ date: '2025-01-22', description: 'Manual', amount: -1000 }];
+    await page.route(`**/v1/imports/${id}**`, async (route) => {
+      if (route.request().method() === 'POST') {
+        const body = route.request().postDataJSON();
+        expect(body.month).toBe('2025-01');
+        if (body.token) closed = true;
+        return route.fulfill({
+          json: {
+            token: 'x'.repeat(64),
+            kept: 1,
+            annul,
+            missing: [],
+            blocked: [],
+            neutral: 0,
+            refunds: 0,
+          },
+        });
+      }
+      return route.fulfill({
+        json: {
+          id,
+          accountId: account.id,
+          fileName: 'monthly.csv',
+          status: 'confirmed',
+          version: 1,
+          closedMonth: closed ? '2025-01' : null,
+          annulled: closed ? annul : [],
+          accountOpeningDate: '2025-01-01',
+          statementStartDate: '2025-01-01',
+          openingBalance: 10000,
+          closingBalance: 9000,
+          reportType: 'account_statement',
+          items: [
+            {
+              ...transaction,
+              sourceRow: 1,
+              transactionDate: '2025-01-01',
+              amount: -1000,
+              balanceAfter: 9000,
+              selected: true,
+            },
+          ],
+        },
+      });
+    });
+    await page.goto('/imports/' + id);
+    await page.getByRole('button', { name: /Fechar mês/ }).click();
+    const submit = page.getByRole('button', { name: /Anular indicados/ });
+    await expect(submit).toBeDisabled();
+    await page.getByText(/Conferi que o arquivo/).click();
+    await expectNoHorizontalOverflow(page);
+    await submit.click();
+    await expect(page.getByRole('button', { name: /Mês fechado/ })).toBeVisible();
   });

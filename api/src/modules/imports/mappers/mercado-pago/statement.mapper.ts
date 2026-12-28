@@ -1,3 +1,4 @@
+import { mapStatement, recognizeMovement } from '../movement-engine.js';
 import type { ImportEntry, ParsedStatement } from '../../contracts/statement.js';
 export const MERCADO_PAGO_MAPPER_VERSION = 'mercado-pago/account-pdf/2';
 export function mercadoPagoMapperVersion(
@@ -11,20 +12,11 @@ export function classifyMercadoPagoMovement(item: {
   description: string;
   amount: number;
 }): ImportEntry['transactionType'] {
-  if (/^(?:Dinheiro (?:reservado|retirado)|Reserva por gastos?(?:\s|$))/i.test(item.description))
-    return 'transfer';
-  if (item.amount > 0) return 'income';
-  if (item.amount < 0) return 'expense';
-  return 'unclassified';
+  return recognizeMovement('mercado_pago', item).transactionType;
 }
 export function mapMercadoPago(statement: ParsedStatement): ImportEntry[] {
-  return statement.items.map((item) => ({
-    ...item,
-    transactionType:
-      statement.reportType === 'settlement' ? 'unclassified' : classifyMercadoPagoMovement(item),
-  }));
+  return mapStatement(statement, 'mercado_pago');
 }
-
 export function mercadoPagoSourceFormat(mapperVersion: string): 'pdf' | 'csv' | 'xlsx' {
   return mapperVersion.includes('-csv/')
     ? 'csv'

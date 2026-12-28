@@ -275,3 +275,52 @@ body .counterparty-panel > summary {
   background: var(--bg-elevated);
   font-size: var(--text-meta);
 }
+
+.rule-scope {
+  display: grid;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  gap: 6px;
+  border: 0;
+}
+.rule-scope legend {
+  padding: 0 0 8px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.rule-scope label.rule-option {
+  display: flex;
+  flex-direction: row;
+  gap: 10px;
+  padding: 11px 12px;
+  align-items: center;
+  border: var(--border-subtle);
+  border-radius: 12px;
+  cursor: pointer;
+  font-size: 14px;
+}
+.rule-scope .rule-option input[type='radio'] {
+  width: 16px;
+  height: 16px;
+  min-height: 0;
+  flex: none;
+  margin: 0;
+  accent-color: #d4af37;
+}
+.rule-scope .rule-option:has(:checked) {
+  border-color: #d4af3780;
+  background: #d4af3712;
+}
+.rule-summary {
+  display: grid;
+  gap: 5px;
+  font-size: 13px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  padding: 10px 12px;
+  border-left: 2px solid #d4af37;
+}
+.rule-summary span {
+  color: var(--text-secondary);
+}

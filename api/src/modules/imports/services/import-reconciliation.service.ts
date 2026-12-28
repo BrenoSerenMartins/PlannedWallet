@@ -1,3 +1,10 @@
+import {
+  uniqueRefundPairs,
+  adjacentDays,
+  reversal,
+  matchesRefund,
+} from './movement-recognition.js';
+import { comparableCounterpartyIdentifier as normalize } from '../../../core/integration/index.js';
 import { importActionReason } from './import-action-reason.js';
 import { isEdiRefund } from '../mappers/mercado-pago/edi-event.js';
 import { reconciliationCandidates } from './reconciliation-candidates.js';
@@ -30,15 +37,17 @@ export class ImportReconciliationService {
       ? await this.repository.candidates(
           accountId,
           items.flatMap((i) => (i.sourceOperationId ? [i.sourceOperationId] : [])),
-          dates[0],
-          dates.at(-1)!,
+          reportType === 'benefit_statement' ? adjacentDays(dates[0])[0] : dates[0],
+          reportType === 'benefit_statement' ? adjacentDays(dates.at(-1)!)[1] : dates.at(-1)!,
         )
       : [];
     if (candidates.length > 20000)
       throw new UnprocessableEntityException('Use um período menor para conciliar os movimentos.');
     const refundOrigins =
-      reportType === 'settlement' &&
-      items.some((item) => item.metadata && isEdiRefund(item.metadata.eventType)) &&
+      ((reportType === 'settlement' &&
+        items.some((item) => item.metadata && isEdiRefund(item.metadata.eventType))) ||
+        (reportType === 'account_statement' &&
+          items.some((item) => reversal(institution, item)))) &&
       dates.length
         ? await this.repository.refundOrigins(accountId, dates.at(-1)!)
         : [];
@@ -51,7 +60,7 @@ export class ImportReconciliationService {
     const benefitOccurrences = new Map<string, number>();
     const seen = new Set<string>();
     const claimed = new Map<string, string | null>();
-    return items.map((item) => {
+    const planned = items.map((item) => {
       const benefitIdentity = JSON.stringify([item.transactionDate, item.amount, item.description]);
       const existingOccurrence =
         item.confirmNew && reportType === 'benefit_statement'
@@ -120,18 +129,28 @@ export class ImportReconciliationService {
               (candidate) =>
                 !candidate.evidence.some((proof) => proof.data.reportType === 'settlement'),
             );
+      const shifted =
+        reportType === 'benefit_statement' && item.amount < 0 && !known
+          ? indexed
+              .similar(adjacentDays(item.transactionDate), item.amount)
+              .filter(
+                (c) => !c.modified && normalize(c.description) === normalize(item.description),
+              )
+          : [];
       const requested = item.linkedTransactionId
         ? indexed.byId.get(item.linkedTransactionId)
         : undefined;
       const explicit =
-        requested && requested.amount === item.amount && dates.includes(requested.date)
+        requested &&
+        requested.amount === item.amount &&
+        (dates.includes(requested.date) || shifted.includes(requested))
           ? requested
           : undefined;
       const linked =
         known ??
         explicit ??
         (sameSource.length === 1 ? sameSource[0] : eligible.length === 1 ? eligible[0] : undefined);
-      const similar = indexed.similar(dates, item.amount);
+      const similar = [...indexed.similar(dates, item.amount), ...shifted];
       let action: ImportAction = occurrenceRepeated
         ? 'ignore'
         : known || sameSource.length === 1
@@ -160,11 +179,20 @@ export class ImportReconciliationService {
       if (linked?.modified && reportType === 'settlement') action = 'review';
       if (linked && claimed.has(linked.id) && claimed.get(linked.id) !== key) action = 'review';
       if (linked && action !== 'review') claimed.set(linked.id, key);
+      const statementRefund =
+        reportType === 'account_statement' &&
+        reversal(institution, item) &&
+        !linked &&
+        !occurrenceRepeated;
       const refundable =
-        metadata && isEdiRefund(metadata.eventType)
+        statementRefund || (metadata && isEdiRefund(metadata.eventType))
           ? refundOrigins
               .filter(
                 (origin) =>
+                  (!statementRefund ||
+                    (origin.transactionType === (item.amount > 0 ? 'expense' : 'income') &&
+                      Date.parse(item.transactionDate) - Date.parse(origin.date) <=
+                        90 * 86400000)) &&
                   origin.amount * item.amount < 0 &&
                   origin.date <= item.transactionDate &&
                   origin.remaining >= Math.abs(item.amount),
@@ -175,11 +203,53 @@ export class ImportReconciliationService {
                   Number(a.reference === item.sourceOperationId),
               )
           : [];
+      const strong = statementRefund
+        ? refundable.filter((origin) => matchesRefund(item, origin))
+        : [];
+      const competingPurchase =
+        statementRefund &&
+        strong.length === 1 &&
+        items.some(
+          (other) =>
+            other.amount === -item.amount &&
+            other.transactionDate <= item.transactionDate &&
+            matchesRefund(item, {
+              ...other,
+              remaining: Math.abs(item.amount),
+              reference: other.sourceOperationId,
+            }) &&
+            !indexed
+              .similar([other.transactionDate], other.amount)
+              .some(
+                (candidate) =>
+                  candidate.id === strong[0].id && candidate.reference === other.sourceOperationId,
+              ),
+        );
       const refundOrigin = item.refundOfId
         ? refundable.find((origin) => origin.id === item.refundOfId)
-        : undefined;
-      if (metadata && isEdiRefund(metadata.eventType) && !known) {
-        if (refundOrigin && (linked || ediCanPost(metadata, item.amount))) {
+        : strong.length === 1 &&
+            !competingPurchase &&
+            !item.confirmNew &&
+            !item.categoryChoiceExplicit &&
+            action === 'create'
+          ? strong[0]
+          : undefined;
+      if (
+        statementRefund &&
+        !item.confirmNew &&
+        !refundOrigin &&
+        action === 'create' &&
+        !item.categoryChoiceExplicit
+      )
+        action = 'review';
+      if (
+        (statementRefund && refundOrigin && action !== 'review') ||
+        (metadata && isEdiRefund(metadata.eventType) && !known)
+      ) {
+        if (
+          refundOrigin &&
+          (statementRefund || linked || (metadata && ediCanPost(metadata, item.amount)))
+        ) {
           const total = (refundClaims.get(refundOrigin.id) ?? 0) + Math.abs(item.amount);
           action = total <= refundOrigin.remaining ? (linked ? 'reconcile' : 'create') : 'review';
           if (item.selected && (action === 'create' || action === 'reconcile'))
@@ -197,6 +267,10 @@ export class ImportReconciliationService {
       });
       return {
         ...item,
+        conflictingRefund: strong.length > 0,
+        refundItemId: null as string | null,
+        independentRefund:
+          statementRefund && action === 'review' && !similar.length && !item.refundOfId,
         transactionType,
         categoryId: refundOrigin ? refundOrigin.categoryId : item.categoryId,
         refundOfId: refundOrigin?.id ?? item.refundOfId ?? null,
@@ -206,12 +280,20 @@ export class ImportReconciliationService {
         })),
         sourceEvidence: source,
         action,
-        actionReason: reason,
+        actionReason:
+          action === 'review' && shifted.length
+            ? 'Mesma compra em data próxima. Confira antes de repetir.'
+            : statementRefund && action === 'review'
+              ? item.amount < 0
+                ? 'Confira a venda original ou confirme como despesa.'
+                : 'Confira a origem do reembolso ou confirme como entrada independente.'
+              : reason,
         linkedTransactionId: linked?.id ?? null,
         candidateIds: similar.map((c) => c.id).slice(0, 20),
-        candidateDescriptions: similar
-          .slice(0, 20)
-          .map((c) => ({ id: c.id, description: c.description })),
+        candidateDescriptions: similar.slice(0, 20).map((c) => ({
+          id: c.id,
+          description: shifted.includes(c) ? c.date + ' · ' + c.description : c.description,
+        })),
         originalSource: linked?.source ?? null,
         duplicateLocked: action === 'recorded' || action === 'ignore',
         duplicateCandidate: action === 'recorded' || action === 'ignore' || action === 'review',
@@ -225,6 +307,37 @@ export class ImportReconciliationService {
           item.selected && action !== 'recorded' && action !== 'ignore' && action !== 'review',
       };
     });
+    if (reportType === 'account_statement') {
+      for (const { purchaseId, refund } of uniqueRefundPairs(
+        planned,
+        (i) =>
+          i.transactionType === (i.amount > 0 ? 'income' : 'expense') &&
+          !i.refundOfId &&
+          !i.cardId &&
+          !i.pocketId,
+        institution,
+      )) {
+        const purchase = planned.find((i) => i.id === purchaseId)!;
+        if (
+          !refund.independentRefund ||
+          refund.confirmNew ||
+          refund.categoryChoiceExplicit ||
+          !purchase.selected ||
+          purchase.action !== 'create' ||
+          refund.conflictingRefund
+        )
+          continue;
+        refund.refundItemId = purchaseId;
+        refund.action = 'create';
+        refund.selected = items.find((i) => i.id === refund.id)!.selected;
+        refund.duplicateCandidate = false;
+        refund.actionReason =
+          refund.amount < 0
+            ? 'Cancelamento da venda deste extrato. Reduz a receita original.'
+            : 'Reembolso da compra deste extrato. Reduz a despesa original.';
+      }
+    }
+    return planned;
   }
   link(batchId: string, itemId: string, transactionId: string, source: SourceEvidence | null) {
     return this.repository.link(

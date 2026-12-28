@@ -5,6 +5,9 @@ import type { SavedMonthlyPlan } from '../repositories/planning.repository.js';
 function sum(values: number[]) {
   return exactAmount(values.reduce((total, value) => total + exactAmount(value), 0));
 }
+function netActual(actual: PlanningActual) {
+  return exactAmount(actual.type === 'expense' ? -actual.amount : actual.amount);
+}
 function plannedTotal(lines: PlanningLineResourceDto[], type: string) {
   const filled = lines.filter((l) => l.type === type && l.planned !== null);
   return filled.length ? sum(filled.map((l) => l.planned!)) : null;
@@ -21,7 +24,7 @@ export function planningSummary(
     const savedPlanned = plan?.lines.find((l) => l.categoryId === c.id)?.amount ?? null;
     const disabled = disabledIds.has(c.id);
     const planned = disabled ? null : savedPlanned;
-    const amount = actual ? exactAmount(Math.abs(actual.amount)) : 0;
+    const amount = actual ? netActual(actual) : 0;
     return {
       ...(disabled ? { disabled, savedPlanned } : {}),
       difference:
@@ -55,7 +58,7 @@ export function planningSummary(
         color: type === 'expense' ? '#f28a97' : '#5ee9b5',
         archived: false,
         planned: null,
-        actual: sum(unmatched.map((a) => Math.abs(a.amount))),
+        actual: sum(unmatched.map(netActual)),
         transactionCount: sum(unmatched.map((a) => a.count)),
       });
   }

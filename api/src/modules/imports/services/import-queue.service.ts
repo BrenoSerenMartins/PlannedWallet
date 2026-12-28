@@ -1,3 +1,4 @@
+import { recognizeMovement } from '../mappers/movement-engine.js';
 import { ImportInvoices } from '../../../core/integration/import-invoices.js';
 import { randomUUID } from 'node:crypto';
 import {
@@ -431,7 +432,7 @@ export class ImportQueueService implements OnModuleInit, OnModuleDestroy {
       this.db.query(
         `SELECT id FROM wallet.financial_accounts
        WHERE workspace_id=wallet.current_workspace_id() AND institution=$1 AND archived_at IS NULL
-       AND parent_account_id IS NULL AND ($1<>'alelo' OR type='benefit_food') LIMIT 2`,
+       AND parent_account_id IS NULL AND type NOT IN ('credit_card','investment') AND ($1<>'alelo' OR type='benefit_food') LIMIT 2`,
         [detected.institution],
       ),
     );
@@ -483,7 +484,10 @@ export class ImportQueueService implements OnModuleInit, OnModuleDestroy {
             item.selected &&
             !item.cardId &&
             !(item.pocketMovement && item.pocketId !== undefined) &&
-            (cardPayments.has(item.id) || cardPaymentDescription.test(item.description)) &&
+            (cardPayments.has(item.id) ||
+              (item.amount < 0 &&
+                (recognizeMovement(account.institution, item).kind === 'cardPayment' ||
+                  cardPaymentDescription.test(item.description)))) &&
             !links.some((link) => link.itemId === item.id),
         ) && 'Há pagamentos de cartão que precisam ser vinculados a uma fatura.',
         (!draft.items.length ||
@@ -548,6 +552,7 @@ export class ImportQueueService implements OnModuleInit, OnModuleDestroy {
         item.selected &&
         !item.cardId &&
         !item.refundOfId &&
+        !item.refundItemId &&
         !(item.pocketMovement && item.pocketId !== undefined) &&
         item.amount < 0 &&
         (item.action === 'create' || (item.action === 'reconcile' && item.linkedTransactionId)),

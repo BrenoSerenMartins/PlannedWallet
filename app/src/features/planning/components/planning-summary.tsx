@@ -26,7 +26,8 @@ export function PlanningSummary({
   const { totals: t } = plan;
   const closedMonth = month < dateToday().slice(0, 7);
   const remainingBudget = plan.lines.reduce((balance, line) => {
-    const remaining = Math.max(0, (line.planned ?? 0) - line.actual);
+    if (line.planned === null || line.disabled) return balance;
+    const remaining = Math.max(0, line.planned - line.actual);
     return balance + (line.type === 'income' ? remaining : -remaining);
   }, 0);
   const remainingBills = (plan.cardBills ?? [])
@@ -40,14 +41,24 @@ export function PlanningSummary({
   const opening = plan.opening?.amount;
   const projectedBalance =
     opening == null || projectedResult === null ? null : opening + projectedResult;
-  const headline = closedMonth ? 'Saldo no fechamento' : 'Saldo projetado no fim do mês';
+  const headline =
+    projectedResult === null
+      ? 'Resultado realizado'
+      : opening == null
+        ? closedMonth
+          ? 'Resultado do mês'
+          : 'Resultado projetado'
+        : closedMonth
+          ? 'Saldo no fechamento'
+          : 'Saldo projetado no fim do mês';
+  const headlineValue = projectedBalance ?? projectedResult ?? t.actualResult;
   const incomeProgress =
     t.plannedIncome && t.plannedIncome > 0
-      ? Math.min(100, Math.max(0, (t.actualIncome / t.plannedIncome) * 100))
+      ? Math.max(0, (t.actualIncome / t.plannedIncome) * 100)
       : 0;
   const expenseProgress =
     t.plannedExpense && t.plannedExpense > 0
-      ? Math.min(100, Math.max(0, (t.actualExpense / t.plannedExpense) * 100))
+      ? Math.max(0, (t.actualExpense / t.plannedExpense) * 100)
       : 0;
   return (
     <>
@@ -92,11 +103,27 @@ export function PlanningSummary({
             </div>
           </div>
           <div className="planning-result-mainline">
-            <strong className="planning-result-value">{display(projectedBalance)}</strong>
+            <strong className="planning-result-value">{display(headlineValue)}</strong>
           </div>
+          {opening != null && projectedResult !== null && (
+            <dl className="planning-result-parts">
+              <div>
+                <dt>Saldo anterior</dt>
+                <dd>{money(opening)}</dd>
+              </div>
+              <div>
+                <dt>{closedMonth ? 'Resultado do mês' : 'Resultado previsto'}</dt>
+                <dd>{money(projectedResult)}</dd>
+              </div>
+            </dl>
+          )}
           <div className="planning-result-footer">
             <div className="planning-result-footer-row">
-              <span>Resultado planejado {display(t.plannedResult)}</span>
+              <span>
+                {t.plannedResult === null
+                  ? 'Plano incompleto'
+                  : `Resultado planejado ${money(t.plannedResult)}`}
+              </span>
               {plan.opening ? (
                 <PlanningOpening
                   key={month}
@@ -134,9 +161,10 @@ export function PlanningSummary({
             <div
               className="planning-meter"
               role="img"
+              aria-hidden={!t.plannedIncome}
               aria-label={`Receitas: ${Math.round(incomeProgress)}% do previsto`}
             >
-              <span style={{ width: `${incomeProgress}%` }} />
+              <span style={{ width: `${Math.min(100, incomeProgress)}%` }} />
             </div>
             <p className="planning-small-metric-foot">Previsto {display(t.plannedIncome)}</p>
           </article>
@@ -150,22 +178,24 @@ export function PlanningSummary({
               </span>
               <HelpTip
                 label="Despesas"
-                text="Despesas realizadas no mês comparadas ao orçamento."
+                text="Inclui pagamentos de faturas selecionadas. Estornos reduzem as despesas."
               />
             </div>
             <strong className="planning-small-metric-value">{money(t.actualExpense)}</strong>
             <div
               className="planning-meter"
               role="img"
+              data-exceeded={(t.expenseDifference ?? 0) < 0}
+              aria-hidden={!t.plannedExpense}
               aria-label={`Despesas: ${Math.round(expenseProgress)}% do orçamento`}
             >
-              <span style={{ width: `${expenseProgress}%` }} />
+              <span style={{ width: `${Math.min(100, expenseProgress)}%` }} />
             </div>
             <p
-              className={`planning-small-metric-foot ${t.expenseDifference !== null && t.expenseDifference >= 0 ? 'positive-text' : 'negative-text'}`}
+              className={`planning-small-metric-foot ${t.expenseDifference === null ? '' : t.expenseDifference >= 0 ? 'positive-text' : 'negative-text'}`}
             >
               {t.expenseDifference === null
-                ? `Previsto ${display(t.plannedExpense)}`
+                ? 'Sem previsão'
                 : t.expenseDifference >= 0
                   ? `Livre ${money(t.expenseDifference)}`
                   : `Excedido ${money(Math.abs(t.expenseDifference))}`}
@@ -189,7 +219,7 @@ export function PlanningSummary({
           ) : (
             <>
               <strong>{display(plan.contribution)}</strong>
-              <small>Resultado após aporte: {display(t.afterContribution)}</small>
+              <small>Planejado após aporte: {display(t.afterContribution)}</small>
             </>
           )}
         </article>
